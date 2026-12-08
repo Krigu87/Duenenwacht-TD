@@ -44,14 +44,16 @@ python3 -m http.server 8000
 
 ## Spielregeln (Stand jetzt)
 
-- Spielfeld 9 × 15 Felder, Portal oben, Festung unten.
-- Bodengegner folgen dem kürzesten Weg zur Festung. Türme und Plateaus blockieren Felder, der Weg darf aber nie ganz versperrt werden.
+- Spielfeld 9 × 15 Felder, Portal oben, Festung unten. Jede Karte hat 12 Felsen, 4 Kristalladern und 2 Gruppen natürlicher Plateaus (je 2–3 Felder, Stufe 1). Felsen und Kristalladern lassen sich nicht verändern.
+- Bodengegner folgen dem kürzesten Weg zur Festung (die markierte Route). Der Weg darf nie ganz versperrt werden.
+- Umleiten geht nur mit Plateaus: Türme dürfen nicht auf ein Feld der aktuellen Route gebaut werden, neben die Route schon (auf Sand oder Plateaus). Ein Turm auf Sand blockiert sein Feld, ändert die aktuelle Route aber nie.
 - Plateaus: bis zu 3 Stufen (Oberkanten 0.9 / 1.4 / 1.9). Jede Stufe kostet 1 Terraform-Ladung und 10 Kristalle. Start mit 5 Ladungen, pro Welle 2 dazu.
   - Absenken einer selbst gebauten Stufe erstattet Ladung und Kristalle. Natürliche Plateaus (von der Karte erzeugt, immer Stufe 1) abzusenken kostet 1 Ladung und bringt nichts zurück.
   - Steht ein Turm auf dem Feld, kann es weder erhöht noch abgesenkt werden.
   - Türme auf Plateaus: Stufe 1 +30 % Reichweite, jede weitere Stufe +15 % (Stufe 2 +45 %, Stufe 3 +60 %). Die Karte „Höhenvorteil“ gibt zusätzlich +15 % Reichweite und Schaden auf jedem Plateau.
-- Sichtlinie: Ein Plateau, das höher ist als der Standplatz eines Turms, verdeckt alles dahinter. Das gilt nur für Bodenziele, Flieger sind immer sichtbar. Gleich hohe oder tiefere Felder verdecken nichts. Die Reichweitenanzeige zeigt verdeckte Bereiche rot.
-- Turmbau mit Vorschau: Turm im Baumenü wählen, dann erscheint ein halbdurchsichtiger Turm mit Reichweite (und, falls er den Weg versperrt, die neue Route in Orange). Antippen eines anderen Feldes verschiebt die Vorschau. Gebaut und bezahlt wird erst mit dem Haken, das Kreuz bricht ab.
+- Sichtlinie: Ein Plateau, das höher ist als der Standplatz eines Turms, verdeckt alles dahinter. Das gilt nur für Bodenziele, Flieger sind immer sichtbar. Gleich hohe oder tiefere Felder verdecken nichts.
+- Reichweitenanzeige (Kreis am Boden): blaue Fläche und blauer Rand = trifft; rote Fläche = Bodenziele verdeckt. Der Rand ist dort rot gestrichelt, wenn der Turm Flieger treffen kann, und offen bei der Kanone (trifft dort nichts).
+- Turmbau mit Vorschau: Turm im Baumenü wählen, dann erscheint ein halbdurchsichtiger Turm mit Reichweite. Antippen eines anderen Feldes verschiebt die Vorschau. Gebaut und bezahlt wird erst mit dem Haken, das Kreuz bricht ab.
 - Türme: Speerwerfer 50, Kanone 80 (nur Bodenziele, Flächenschaden), Gatling 100, Teslaturm 130 (Kettenblitz). Stufe 2 und 3 kosten 90 % und 150 % des Grundpreises.
 - Verkauf: Alles, was in der laufenden Bauphase (seit dem letzten Wellenstart) in einen Turm investiert wurde, gibt es zu 100 % zurück, den Rest zu 70 %. Wer während einer Welle baut, bekommt 70 %.
 - Festung: 20 Leben. Gegner greifen nicht an, sondern kosten Leben, wenn sie die Festung erreichen (Mutterschiff 6, Panzer 2, alle anderen 1).
@@ -63,14 +65,13 @@ python3 -m http.server 8000
 
 ## Offene Wünsche von Krigu (noch NICHT umsetzen, Krigu entscheidet)
 
-- Türme sollen nicht auf die Lauffläche der Gegner gebaut werden können, ohne dass dort zuerst ein Plateau steht, damit Türme nicht zusätzlich zum Wege-Bauen genutzt werden. Offen: Gilt das für alle Sandfelder (Türme nur noch auf Plateaus) oder nur für die aktuell markierte Route?
-- Etwas mehr Felsen und Kristalladern verteilen, damit man den Weg nicht beliebig lenken kann (heute 9 Felsen, 3 Kristalladern). Anzahl noch offen.
 - Festung eventuell mit Lebenspunkten (HP) statt 20 Leben. Noch nicht entschieden.
+- Reichweite eventuell als leuchtende oder umrandete Felder statt als Kreis anzeigen. Geschmackssache, vorerst bleibt der Kreis.
 - Graben unter Sandniveau ist ausdrücklich nicht gewünscht.
 - Weitere Änderungen an den Spielregeln folgen.
 
 ## Bekannte Punkte
 
 - Auf echten Handys ist die Leistung noch nicht getestet, getestet wurde nur mit Software-Rendering. Bei unter 28 FPS schaltet das Spiel die Grafik automatisch herunter.
-- Die Balance wurde mit einem einfachen Bot geprüft: Wer den Weg nicht mit Plateaus verlängert, bekommt ab etwa Welle 14 Probleme. Das war vor den Plateau-Stufen und der Sichtlinie; seither nicht neu geprüft.
+- Die Balance wurde mit einem einfachen Bot geprüft: Wer den Weg nicht mit Plateaus verlängert, bekommt ab etwa Welle 14 Probleme. Das war vor den Plateau-Stufen, der Sichtlinie, dem Bauverbot auf der Route und den zusätzlichen Felsen; seither nicht neu geprüft.
 - Für eine Veröffentlichung als claude.ai-Artifact müssen die `.glb`-Dateien in eine JavaScript-Datei (Base64) verpackt werden, weil der Artifact-Server keine `.glb` ausliefert.

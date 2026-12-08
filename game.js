@@ -521,8 +521,8 @@ function genMap(seed) {
     cells[i].type = type; if (bfs()[SPAWN] >= INF) { cells[i].type = 'g'; return false; }
     if (type === 'p') { cells[i].h = PSC; cells[i].lv = 1; } return true;
   };
-  let n = 0; for (let t = 0; t < 300 && n < 9; t++) if (tryPlace((R() * N) | 0, 'r')) n++;
-  n = 0; for (let t = 0; t < 300 && n < 3; t++) { const x = R() < 0.5 ? 1 + ((R() * 3) | 0) : W - 2 - ((R() * 3) | 0); const z = 3 + ((R() * (H - 6)) | 0); if (tryPlace(z * W + x, 'c')) n++; }
+  let n = 0; for (let t = 0; t < 400 && n < 12; t++) if (tryPlace((R() * N) | 0, 'r')) n++;
+  n = 0; for (let t = 0; t < 400 && n < 4; t++) { const x = R() < 0.5 ? 1 + ((R() * 3) | 0) : W - 2 - ((R() * 3) | 0); const z = 3 + ((R() * (H - 6)) | 0); if (tryPlace(z * W + x, 'c')) n++; }
   for (let k = 0; k < 2; k++) {
     let x = 1 + ((R() * (W - 2)) | 0), z = 3 + ((R() * (H - 6)) | 0); const m = 2 + ((R() * 2) | 0);
     for (let j = 0; j < m; j++) { tryPlace(z * W + x, 'p'); if (R() < 0.5) x += R() < 0.5 ? 1 : -1; else z += R() < 0.5 ? 1 : -1; x = Math.max(0, Math.min(W - 1, x)); z = Math.max(2, Math.min(H - 3, z)); }
@@ -865,29 +865,30 @@ function waveDone() {
 
 // ---------------------------------------------------------------- Bauen / Auswahl / Bottom-Sheet
 const sheet = $('#sheet');
-let selMarker, hoverMarker, rangeRing, rangeVis, rangeBlk, ghost = null, ghostMat;
+let selMarker, hoverMarker, rangeRing, rangeVis, rangeBlk, edgeVis, edgeBlk, ghost = null, ghostMat;
 function initMarkers() {
   selMarker = mesh('selection-a'); selMarker.castShadow = false; selMarker.visible = false; scene.add(selMarker);
   hoverMarker = mesh('selection-b'); hoverMarker.castShadow = false; hoverMarker.visible = false; hoverMarker.material = MAT.decor.clone(); hoverMarker.material.transparent = true; hoverMarker.material.opacity = 0.55; scene.add(hoverMarker);
   rangeRing = new THREE.Group();
   rangeVis = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#4aa3ff', transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide }));
   rangeBlk = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#ff3b4e', transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide }));
-  const edge = new THREE.Mesh(new THREE.RingGeometry(0.97, 1, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.4, 2.6), transparent: true, opacity: 0.9, depthWrite: false }));
-  rangeRing.userData.edge = edge;
-  rangeRing.add(rangeVis, rangeBlk, edge); rangeRing.visible = false; rangeRing.renderOrder = 3; scene.add(rangeRing);
+  // Rand: blau, wo Bodenziele getroffen werden; rot gestrichelt, wo nur Flieger getroffen werden; offen, wo gar nichts getroffen wird
+  edgeVis = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.4, 2.6), transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
+  edgeBlk = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 0.45, 0.55), transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
+  rangeRing.add(rangeVis, rangeBlk, edgeVis, edgeBlk); rangeRing.visible = false; rangeRing.renderOrder = 3; scene.add(rangeRing);
   ghostMat = MAT.tower.clone(); ghostMat.transparent = true; ghostMat.opacity = 0.6; ghostMat.depthWrite = false; ghostMat.emissiveIntensity = 0.55;
 }
 function placeMarker(m, i) { m.visible = i >= 0; if (i >= 0) m.position.set(wx(i), topY(i) + 0.015, wz(i)); }
 
-// Reichweite am Boden anzeigen: blau = trifft, rot = von höheren Plateaus verdeckt (nur Bodenziele)
+// Reichweite am Boden anzeigen: blau = trifft, rot = von höheren Plateaus verdeckt (gilt nur für Bodenziele)
 function setPolys(m, arr) { m.geometry.dispose(); m.geometry = new THREE.BufferGeometry(); m.geometry.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); }
 let rangeKey = '', rangeBlocked = false, terrainVer = 0;
-function showRange(i, r) {
-  const lv = cellLv(i), key = [i, r.toFixed(3), lv, G.maxLv, terrainVer].join('|');
-  rangeRing.visible = true; rangeRing.position.set(wx(i), GY + 0.03, wz(i)); rangeRing.userData.edge.scale.set(r, 1, r);
+function showRange(i, r, air) {
+  const lv = cellLv(i), key = [i, r.toFixed(3), lv, G.maxLv, terrainVer, !!air].join('|');
+  rangeRing.visible = true; rangeRing.position.set(wx(i), GY + 0.03, wz(i));
   if (key === rangeKey) return rangeBlocked;
   rangeKey = key;
-  const A = 96, dr = 0.1, steps = Math.max(1, Math.ceil(r / dr)), ox = wx(i), oz = wz(i), need = lv < G.maxLv, vis = [], blk = [];
+  const A = 96, dr = 0.1, steps = Math.max(1, Math.ceil(r / dr)), ox = wx(i), oz = wz(i), need = lv < G.maxLv, vis = [], blk = [], eVis = [], eBlk = [], ri = r * 0.97;
   for (let a = 0; a < A; a++) {
     const a0 = a / A * Math.PI * 2, a1 = (a + 1) / A * Math.PI * 2, am = (a + 0.5) / A * Math.PI * 2;
     const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1), cm = Math.cos(am), sm = Math.sin(am);
@@ -898,12 +899,17 @@ function showRange(i, r) {
       if (cur === null) cur = v; else if (v !== cur) { emit(start, k, cur); start = k; cur = v; }
     }
     emit(start, steps, cur);
+    const e = cur ? eVis : air && a % 2 === 0 ? eBlk : null;
+    if (e) e.push(c0 * ri, 0, s0 * ri, c0 * r, 0, s0 * r, c1 * r, 0, s1 * r, c0 * ri, 0, s0 * ri, c1 * r, 0, s1 * r, c1 * ri, 0, s1 * ri);
   }
-  setPolys(rangeVis, vis); setPolys(rangeBlk, blk); rangeBlocked = blk.length > 0;
+  setPolys(rangeVis, vis); setPolys(rangeBlk, blk); setPolys(edgeVis, eVis); setPolys(edgeBlk, eBlk); rangeBlocked = blk.length > 0;
   return rangeBlocked;
 }
 
 // Rückerstattung: alles, was seit dem letzten Wellenstart investiert wurde, gibt es voll zurück, der Rest zu 70 %
+const blockedText = (d) => d.air
+  ? 'Rot: Dort verdecken höhere Plateaus die Sicht auf Bodenziele. Flieger trifft der Turm auch dort (gestrichelter Rand).'
+  : `Rot: Dort verdecken höhere Plateaus die Sicht. Die ${d.name} trifft dort nichts.`;
 const sellValue = (t) => Math.round((t.invested - (t.fresh || 0)) * 0.7 + (t.fresh || 0));
 
 const cellName = (c, i) => i === SPAWN ? 'Portal' : i === BASE ? 'Festung' : { g: 'Sandfeld', p: 'Plateau', r: 'Felsen', c: 'Kristallader' }[c.type];
@@ -927,8 +933,8 @@ function openSheet(i) {
     if (d.eco) {
       desc = `Liefert nach jeder Welle ${sammlerYield(t)} Kristalle.`;
     } else {
-      const s = tStats(t), blocked = showRange(i, s.range);
-      desc = d.desc + (lv > 0 ? ` · Auf Plateau Stufe ${lv}: +${plateauBonus(lv)} % Reichweite.` : '') + (blocked ? ' Rot: Sicht auf Bodenziele durch höhere Plateaus verdeckt.' : '');
+      const s = tStats(t), blocked = showRange(i, s.range, s.air);
+      desc = d.desc + (lv > 0 ? ` · Auf Plateau Stufe ${lv}: +${plateauBonus(lv)} % Reichweite.` : '') + (blocked ? ' ' + blockedText(d) : '');
       html += statsHtml(s, t.kills || 0, 'Abschüsse');
     }
     html += '<div class="opts">';
@@ -938,14 +944,15 @@ function openSheet(i) {
     html += '</div>';
     if (lv > 0) html += '<p class="small">Um das Plateau zu erhöhen oder abzusenken, zuerst den Turm verkaufen.</p>';
   } else if (c.type === 'g' || c.type === 'p') {
-    const blocks = c.type === 'g' && !canBlock(i), cost = G.mods.plateauCost;
+    const blocks = c.type === 'g' && !canBlock(i), road = c.type === 'g' && onRoute(i), cost = G.mods.plateauCost;
     if (c.type === 'p') {
       title = `Plateau${lvMarks(lv, MAXLV)}`;
       desc = `Stufe ${lv} von ${MAXLV}. Türme hier erhalten +${plateauBonus(lv)} % Reichweite. Höhere Plateaus verdecken Türmen auf tieferen Feldern die Sicht auf Bodenziele.`;
-    } else desc = 'Türme blockieren den Weg, die Gegner suchen sich einen neuen.';
+    } else desc = 'Türme dürfen neben den Weg der Gegner, aber nicht darauf. Plateaus leiten die Gegner um.';
     if (blocks) html += '<p class="note">Hier würde der Weg komplett blockiert. Wähle ein anderes Feld.</p>';
+    else if (road) html += '<p class="note">Auf dem Weg der Gegner dürfen keine Türme stehen. Ein Plateau geht, dann suchen sich die Gegner einen neuen Weg.</p>';
     html += '<div class="opts">';
-    for (const k of COMBAT) { const d = TOWERS[k]; html += optBtn('build:' + k, THUMB[k], d.name, d.cost, d.desc, blocks, G.crystals < d.cost); }
+    for (const k of COMBAT) { const d = TOWERS[k]; html += optBtn('build:' + k, THUMB[k], d.name, d.cost, d.desc, blocks || road, G.crystals < d.cost); }
     const wide = (b) => b.replace('class="opt', 'class="opt wide');
     if (c.type === 'g') html += wide(optBtn('raise', null, 'Plateau errichten', cost, `1 Terraform-Ladung (${G.charges} übrig)`, blocks || G.charges <= 0, G.crystals < cost));
     else {
@@ -964,6 +971,8 @@ function openSheet(i) {
   setSheet(title, desc, html);
 }
 
+// Türme dürfen nicht auf die aktuelle Route der Bodengegner, damit nur Plateaus den Weg umleiten
+const onRoute = (i) => G.roadList.includes(i);
 // Bauvorschau: Turm erst als Geist zeigen, mit Haken bestätigen, mit Kreuz abbrechen
 function placeCheck(type, i) {
   const c = cells[i];
@@ -972,6 +981,7 @@ function placeCheck(type, i) {
   if (type === 'sammler') return c.type === 'c' ? '' : 'Ein Sammler braucht eine Kristallader.';
   if (c.type === 'r') return 'Auf Felsen kann nichts gebaut werden.';
   if (c.type === 'c') return 'Auf einer Kristallader geht nur ein Sammler.';
+  if (c.type === 'g' && onRoute(i)) return 'Auf dem Weg der Gegner darf kein Turm stehen. Umleiten geht nur mit Plateaus.';
   if (c.type === 'g' && !canBlock(i)) return 'Hier würde der Weg komplett blockiert.';
   return '';
 }
@@ -985,13 +995,12 @@ function setGhost(type, i, ok) {
   ghost.visible = true; ghost.position.set(wx(i), topY(i), wz(i));
   ghostMat.emissive.setRGB(ok ? 0.25 : 1, ok ? 0.55 : 0.15, ok ? 1 : 0.2);
 }
-function startPlace(type, i) { G.place = { type, i: -1, why: '', route: null }; movePlace(i); sfx('ui'); }
+function startPlace(type, i) { G.place = { type, i: -1, why: '' }; movePlace(i); sfx('ui'); }
 function movePlace(i) {
-  const P = G.place; P.i = i; P.why = placeCheck(P.type, i); P.route = null;
-  if (!P.why && cells[i].type === 'g') { const r = routeList(bfs(i)); if (r.join() !== G.roadList.join()) P.route = r; }
+  const P = G.place; P.i = i; P.why = placeCheck(P.type, i);
   G.sel = i; placeMarker(selMarker, i); setGhost(P.type, i, !P.why);
   P.blocked = false;
-  if (!P.why && !TOWERS[P.type].eco) P.blocked = showRange(i, tStats({ type: P.type, level: 1, i }).range); else rangeRing.visible = false;
+  if (!P.why && !TOWERS[P.type].eco) P.blocked = showRange(i, tStats({ type: P.type, level: 1, i }).range, TOWERS[P.type].air); else rangeRing.visible = false;
   renderPlace();
 }
 function renderPlace() {
@@ -999,8 +1008,7 @@ function renderPlace() {
   let html = '';
   if (!d.eco) html += statsHtml(tStats({ type: P.type, level: 1, i: P.i }), lv > 0 ? `Stufe ${lv}` : 'Sand', 'Standort');
   if (P.why) html += `<p class="note bad">${P.why}</p>`;
-  else if (P.route) html += '<p class="note">Der Turm versperrt den Weg: Die Gegner nehmen dann die orange markierte Route.</p>';
-  if (!P.why && P.blocked) html += '<p class="note">Rot markiert: Dort verdecken höhere Plateaus die Sicht auf Bodenziele.</p>';
+  if (!P.why && P.blocked) html += `<p class="note">${blockedText(d)}</p>`;
   html += `<div class="opts place"><button class="opt yes${poor ? ' poor' : ''}" data-act="pok"${P.why ? ' disabled' : ''}><span class="n">✓ Bauen</span><span class="c">${SVG_CR}${d.cost}</span></button><button class="opt no" data-act="pcancel"><span class="n">✕ Abbrechen</span></button></div>`;
   setSheet(`${d.name} platzieren`, 'Tippe auf ein anderes Feld, um die Vorschau zu verschieben. Gebaut wird erst mit dem Haken.', html);
 }
@@ -1145,7 +1153,7 @@ function startMenu() {
   const best = store.get('best', 0);
   openModal(`<h1>Dünenwacht</h1>
   <p>Halte die Wüstenfestung gegen 20 Wellen fliegender Eindringlinge. Forme das Gelände, baue Türme und wähle nach jeder Welle eine Verbesserung.</p>
-  <div class="help"><div><b>Bauen</b>Tippe auf ein Feld und wähle einen Turm. Die Vorschau zeigt die Reichweite, gebaut wird erst mit dem Haken. Bis zum Wellenstart gibt es beim Verkauf alles zurück.</div><div><b>Plateaus</b>Bis zu 3 Stufen, je Stufe eine Terraform-Ladung. Je höher, desto weiter schießen Türme darauf. Höhere Plateaus verdecken die Sicht.</div><div><b>Steuerung</b>Ein Finger verschiebt, zwei Finger zoomen und drehen.</div></div>
+  <div class="help"><div><b>Bauen</b>Tippe auf ein Feld und wähle einen Turm. Die Vorschau zeigt die Reichweite, gebaut wird erst mit dem Haken. Türme dürfen nicht auf den Weg der Gegner. Bis zum Wellenstart gibt es beim Verkauf alles zurück.</div><div><b>Plateaus</b>Leiten die Gegner um. Bis zu 3 Stufen, je Stufe eine Terraform-Ladung. Je höher, desto weiter schießen Türme darauf. Höhere Plateaus verdecken die Sicht.</div><div><b>Steuerung</b>Ein Finger verschiebt, zwei Finger zoomen und drehen.</div></div>
   <h2>Wähle deinen Kommandanten</h2>
   <div class="cards">${Object.entries(CMDRS).map(([k, c]) => `<button class="card cmd${k === pickCmd ? ' sel' : ''}" data-c="${k}"><span class="em" style="background:${c.col}">${c.em}</span><b>${c.name}</b><span>${c.desc}</span><span>${c.passive}</span></button>`).join('')}</div>
   <div class="row" style="margin-bottom:12px"><span class="small" style="margin:0;min-width:96px">Schwierigkeit</span><div class="seg" id="dseg">${Object.entries(DIFF).map(([k, v]) => `<button data-d="${k}" class="${k === diff ? 'on' : ''}">${v.name}</button>`).join('')}</div></div>
@@ -1256,11 +1264,9 @@ function makeThumbs() {
 // ---------------------------------------------------------------- Hauptschleife
 const pathDots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.07, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 2.2, 3.6), transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }), 60);
 pathDots.frustumCulled = false; pathDots.renderOrder = 3; scene.add(pathDots);
-const DOT_N = new THREE.Color(1.2, 2.2, 3.6), DOT_PV = new THREE.Color(2.2, 0.55, 0.05);
 function updatePathDots(time) {
-  const pv = G.place && G.place.route, L = pv || G.roadList; let n = 0;
-  pathDots.material.color.copy(pv ? DOT_PV : DOT_N);
-  if ((pv || G.state === 'build' || G.state === 'cards') && L && L.length > 1) {
+  const L = G.roadList; let n = 0;
+  if ((G.state === 'build' || G.state === 'cards') && L && L.length > 1) {
     const total = L.length - 1, sp = 0.55, off = (time * 1.6) % sp;
     for (let s = off; s < total && n < 60; s += sp) {
       const k = Math.floor(s), f = s - k, a = L[k], b = L[k + 1];

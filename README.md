@@ -1,6 +1,6 @@
 # Dünenwacht
 
-Ein 3D-Tower-Defense im Browser: Verteidige eine Wüstenfestung gegen 20 Wellen UFOs, forme das Gelände mit Plateaus, baue Türme und wähle nach jeder Welle eine Verbesserung.
+Ein 3D-Tower-Defense im Browser: Verteidige eine Wüstenfestung gegen 20 Wellen UFOs. Forme das Gelände mit Plateaus, baue Türme und wähle nach jeder Welle eine Verbesserung. Ein Prototyp, gebaut mit Three.js.
 
 ## Starten
 
@@ -10,12 +10,32 @@ Im Projektordner einen lokalen Webserver starten und die Seite im Browser öffne
 python3 -m http.server 8000
 ```
 
-Dann `http://localhost:8000` aufrufen. Direkt per Doppelklick auf `index.html` funktioniert es nicht, weil Browser JavaScript-Module nur über einen Server laden.
+Dann `http://localhost:8000` aufrufen. Ein Doppelklick auf `index.html` funktioniert nicht, weil Browser JavaScript-Module nur über einen Server laden.
 
 ## Steuerung
 
-- Handy: ein Finger verschiebt die Karte, zwei Finger zoomen und drehen, Tippen wählt ein Feld.
-- Rechner: linke Maustaste verschiebt, rechte dreht, Mausrad zoomt, Leertaste startet die nächste Welle, Esc schließt das Baumenü.
+- **Handy:** Ein Finger verschiebt die Karte, zwei Finger zoomen und drehen, Tippen wählt ein Feld.
+- **Rechner:** Die linke Maustaste verschiebt, die rechte dreht, das Mausrad zoomt. Die Leertaste startet die nächste Welle, Esc bricht die Bauvorschau ab oder schließt das Baumenü.
+
+## Spielregeln in Kürze
+
+- **Bauen:** Feld antippen und einen Turm wählen. Zuerst erscheint eine Vorschau mit der Reichweite, die man durch Antippen anderer Felder verschieben kann. Gebaut wird erst mit dem Haken.
+- **Verkaufen:** Bis zum Start der nächsten Welle gibt es alles zurück, was man in dieser Bauphase in einen Turm gesteckt hat. Danach gibt es 70 %.
+- **Weg der Gegner:** Bodengegner nehmen den kürzesten Weg zur Festung. Türme dürfen nicht auf diesen Weg gebaut werden. Umleiten kann man ihn nur mit Plateaus, ganz versperren lässt er sich nie.
+- **Plateaus:** Bis zu 3 Stufen, jede kostet eine Terraform-Ladung und 10 Kristalle. Türme darauf schießen weiter (Stufe 1 +30 %, Stufe 2 +45 %, Stufe 3 +60 %).
+- **Sicht:** Ein höheres Plateau verdeckt Türmen auf tieferen Feldern die Sicht auf Bodenziele. Die Reichweitenanzeige zeigt diese Bereiche rot. Flieger sind immer sichtbar.
+- **Türme:** Speerwerfer, Kanone (nur Bodenziele, Flächenschaden), Gatling, Teslaturm (Kettenblitz) und der Sammler, der auf Kristalladern Kristalle abbaut.
+- **Festung:** 20 Leben. Jeder Gegner, der sie erreicht, kostet Leben (Mutterschiff 6, Panzer 2, alle anderen 1).
+- **Kommandanten:** Vega (Orbitalschlag), Brix (Überladung) oder Nox (Frostwelle), jeweils mit einem passiven Bonus.
+- Nach jeder Welle wählt man 1 von 3 Verbesserungskarten. Nach Welle 20 geht es auf Wunsch im Endlosmodus weiter.
+
+## Projektaufbau
+
+- `index.html`: Oberfläche (HUD, Baumenü, Menüs) und Import-Map für Three.js
+- `game.js`: die gesamte Spiellogik
+- `models/`: 3D-Modelle (GLB) und umgefärbte Texturen
+- `lib/`: Three.js r170 und benötigte Zusatzmodule
+- `tools/recolor.py`: erzeugt die umgefärbten Texturen neu (braucht Pillow)
 
 ## Mitwirkende und Lizenzen
 
