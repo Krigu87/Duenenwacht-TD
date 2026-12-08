@@ -2,7 +2,9 @@
 
 Ein 3D-Tower-Defense im Browser: Verteidige eine Wüstenfestung gegen 20 Wellen UFOs. Forme das Gelände mit Plateaus, baue Türme und wähle nach jeder Welle eine Verbesserung. Ein Prototyp, gebaut mit Three.js.
 
-## Starten
+**Online spielen:** https://krigu87.github.io/Duenenwacht-TD/ (gedacht fürs Handy, läuft aber auch am PC)
+
+## Lokal starten
 
 Im Projektordner einen lokalen Webserver starten und die Seite im Browser öffnen:
 

@@ -9,6 +9,13 @@
 - Größere Änderungen zuerst kurz beschreiben, dann umsetzen.
 - Nach jeder Änderung das Spiel im Browser starten und prüfen, ob es ohne Fehler lädt.
 - Nichts als erledigt melden, was nicht getestet ist.
+- Kurz antworten. Lange Erklärungen sind für Krigu anstrengend.
+
+## Ziel und Veröffentlichung
+
+- Hauptsächlich ein Handy-Spiel (iPhone und Android) im Browser. Der PC läuft über denselben Link mit, eine eigene PC-Version ist nicht geplant.
+- Online über GitHub Pages: https://krigu87.github.io/Duenenwacht-TD/ (Zweig `main`, Hauptordner; `.nojekyll` schaltet Jekyll ab).
+- Ohne Werbung und ohne Kaufpreis. Falls es später in einen Store kommt, dann höchstens in den Google Play Store (einmalig 25 USD), nicht in den App Store (99 USD pro Jahr).
 
 ## Starten
 
@@ -67,6 +74,10 @@ python3 -m http.server 8000
 
 - Festung eventuell mit Lebenspunkten (HP) statt 20 Leben. Noch nicht entschieden.
 - Reichweite eventuell als leuchtende oder umrandete Felder statt als Kreis anzeigen. Geschmackssache, vorerst bleibt der Kreis.
+- Einstellungsmenü (Musik, Soundeffekte getrennt, Schwierigkeit, Spielanleitung, Grafik). Vorschlag an Krigu ausstehend; Musik gibt es bisher keine.
+- Als App auf dem Handy installierbar machen (Web-App zum Startbildschirm). Vorgeschlagen, noch nicht entschieden.
+- Verschiedene Level oder Kartentypen. Bisher erzeugt jeder Einsatz eine zufällige Karte.
+- Lizenz: Spielen soll erlaubt sein, Verkaufen nicht. Vorschlag PolyForm Noncommercial 1.0.0, Krigu entscheidet.
 - Graben unter Sandniveau ist ausdrücklich nicht gewünscht.
 - Weitere Änderungen an den Spielregeln folgen.
 
