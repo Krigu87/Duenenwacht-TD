@@ -23,6 +23,9 @@ const rnd = (a = 0, b = 1) => a + Math.random() * (b - a);
 const W = 9, H = 15, N = W * H, INF = 30000, CXI = (W - 1) / 2;
 const SPAWN = CXI, BASE = (H - 1) * W + CXI;
 const GY = 0.2, PSC = 4.5, PY = GY * PSC, TS = 0.78;
+// Plateau-Stufen: Oberkante je Stufe (0 = Sand). Höchstens 3 Stufen.
+const MAXLV = 3, HL = [GY, PY, PY + 0.5, PY + 1.0];
+const LV_RANGE = 0.15; // zusätzliche Reichweite je Stufe über Stufe 1
 const DIRS = [[0, 1], [1, 0], [-1, 0], [0, -1]];
 const ix = (i) => i % W, iz = (i) => (i / W) | 0;
 const wx = (i) => ix(i) - (W - 1) / 2, wz = (i) => iz(i) - (H - 1) / 2;
@@ -438,7 +441,7 @@ function freshState(cmd, diff = 'normal') {
   return {
     state: 'build', cmd, diff, mods: m, crystals: 250 + DIFF[diff].cr, lives: 20, maxLives: 20, charges: 5, wave: 0, speed: G.speed || 1, paused: false,
     enemies: [], towers: [], shots: [], queue: [], waveT: 0, waveTotal: 0, kills: 0, sel: -1, arming: false,
-    abilityCd: 0, overload: 0, frost: 0, dist: null, road: new Map(), roadList: [], rim: [], decor: [], usedCards: new Set(), endless: false, anims: [], seed: 0,
+    abilityCd: 0, overload: 0, frost: 0, dist: null, place: null, maxLv: 0, road: new Map(), roadList: [], rim: [], decor: [], usedCards: new Set(), endless: false, anims: [], seed: 0,
   };
 }
 
@@ -456,19 +459,24 @@ function bfs(block = -1) {
   }
   return d;
 }
-function flowNext(i, dir) {
+function flowNext(i, dir, dist = G.dist) {
   const x = ix(i), z = iz(i); let best = -1, bs = 1e9;
   for (let k = 0; k < 4; k++) {
     const [dx, dz] = DIRS[k]; const nx = x + dx, nz = z + dz; if (nx < 0 || nz < 0 || nx >= W || nz >= H) continue;
-    const j = nz * W + nx, dj = G.dist[j]; if (dj >= INF) continue;
+    const j = nz * W + nx, dj = dist[j]; if (dj >= INF) continue;
     const s = dj * 10 + (dir && dx === dir[0] && dz === dir[1] ? 0 : 1 + k * 0.1);
     if (s < bs) { bs = s; best = j; }
   }
   return best;
 }
-function computeRoad() {
+// Route der Bodengegner vom Portal zur Festung für ein Abstandsfeld
+function routeList(dist) {
   const list = [SPAWN]; let cur = SPAWN, dir = [0, 1], guard = 0;
-  while (cur !== BASE && guard++ < N) { const nx = flowNext(cur, dir); if (nx < 0) break; dir = [ix(nx) - ix(cur), iz(nx) - iz(cur)]; list.push(nx); cur = nx; }
+  while (cur !== BASE && guard++ < N) { const nx = flowNext(cur, dir, dist); if (nx < 0) break; dir = [ix(nx) - ix(cur), iz(nx) - iz(cur)]; list.push(nx); cur = nx; }
+  return list;
+}
+function computeRoad() {
+  const list = routeList(G.dist);
   const road = new Map();
   for (let k = 1; k < list.length - 1; k++) { const i = list[k], p = list[k - 1], n = list[k + 1]; road.set(i, { a: [ix(p) - ix(i), iz(p) - iz(i)], b: [ix(n) - ix(i), iz(n) - iz(i)] }); }
   G.roadList = list; G.road = road;
@@ -482,20 +490,36 @@ function canBlock(i) {
 }
 function terrainChanged(flashRoad = true) {
   const old = new Set(G.roadList);
-  G.dist = bfs(); computeRoad(); rebuildTerrain(); rebuildPicks();
+  G.dist = bfs(); computeRoad(); rebuildTerrain(); rebuildPicks(); updateMaxLv(); terrainVer++;
   if (flashRoad) for (const i of G.roadList) if (!old.has(i)) for (let k = 0; k < 3; k++) GLOW.emit(wx(i) + rnd(-0.3, 0.3), GY + 0.05, wz(i) + rnd(-0.3, 0.3), 0, rnd(0.3, 0.8), 0, 0.6, 1.4, 2.6, 0.22, 0.05, rnd(0.5, 0.9));
+}
+
+// Sichtlinie: Ein Plateau, das höher ist als der Standplatz des Turms, verdeckt alles dahinter.
+// Gilt nur für Bodenziele; Flieger sind über allen Plateaus und immer sichtbar.
+function updateMaxLv() { let m = 0; for (const c of cells) if (c.type === 'p' && c.lv > m) m = c.lv; G.maxLv = m; }
+const cellLv = (i) => (cells[i].type === 'p' ? cells[i].lv : 0);
+function losClear(i, tx, tz, lv = cellLv(i)) {
+  if (lv >= G.maxLv) return true;
+  const ox = wx(i), oz = wz(i), dx = tx - ox, dz = tz - oz, L = Math.hypot(dx, dz), n = Math.ceil(L / 0.08);
+  for (let k = 1; k <= n; k++) {
+    const cx = Math.round(ox + dx * k / n + (W - 1) / 2), cz = Math.round(oz + dz * k / n + (H - 1) / 2);
+    if (cx < 0 || cz < 0 || cx >= W || cz >= H) continue;
+    const j = cz * W + cx; if (j === i) continue;
+    if (cellLv(j) > lv) return false;
+  }
+  return true;
 }
 
 // Karte erzeugen (jeder Einsatz etwas anders)
 function genMap(seed) {
   const R = mulberry32(seed);
-  cells = Array.from({ length: N }, () => ({ type: 'g', tower: null, tint: 0.94 + R() * 0.1, rot: ((R() * 4) | 0) * Math.PI / 2, h: 1 }));
+  cells = Array.from({ length: N }, () => ({ type: 'g', tower: null, tint: 0.94 + R() * 0.1, rot: ((R() * 4) | 0) * Math.PI / 2, h: 1, lv: 0, paid: 0 }));
   cells[SPAWN].type = 's'; cells[BASE].type = 'b';
   const prot = (i) => { const x = ix(i), z = iz(i); return (z <= 1 || z >= H - 2) && Math.abs(x - CXI) <= 1; };
   const tryPlace = (i, type) => {
     if (prot(i) || cells[i].type !== 'g') return false;
     cells[i].type = type; if (bfs()[SPAWN] >= INF) { cells[i].type = 'g'; return false; }
-    if (type === 'p') cells[i].h = PSC; return true;
+    if (type === 'p') { cells[i].h = PSC; cells[i].lv = 1; } return true;
   };
   let n = 0; for (let t = 0; t < 300 && n < 9; t++) if (tryPlace((R() * N) | 0, 'r')) n++;
   n = 0; for (let t = 0; t < 300 && n < 3; t++) { const x = R() < 0.5 ? 1 + ((R() * 3) | 0) : W - 2 - ((R() * 3) | 0); const z = 3 + ((R() * (H - 6)) | 0); if (tryPlace(z * W + x, 'c')) n++; }
@@ -532,11 +556,20 @@ function roadPiece(a, b) {
   for (let k = 0; k < 4; k++) { const ang = k * Math.PI / 2, s = rotV([0, 1], ang), e = rotV([1, 0], ang); if ((same(s, a) && same(e, b)) || (same(s, b) && same(e, a))) return ['tile-corner-round', ang]; }
   return ['tile', 0];
 }
+// Plateau als Säule aus Stufen: jede Stufe ein eigener Block, damit man die Höhe ablesen kann
+function putColumn(x, z, rot, h, tint) {
+  const top = GY * h; let base = 0;
+  for (let k = 1; k <= MAXLV && base < top - 1e-4; k++) {
+    const y1 = Math.min(top, HL[k]);
+    put('tile', x, base, z, rot, (y1 - base) / GY, 1, tint * [0, 0.97, 1.02, 1.07][k]);
+    base = y1;
+  }
+}
 function rebuildTerrain() {
   for (const k in INST) INST[k].n = 0;
   for (let i = 0; i < N; i++) {
     const c = cells[i], x = wx(i), z = wz(i);
-    if (c.type === 'p' || c.h > 1.001) put('tile', x, 0, z, c.rot, c.h, 1, c.tint * 0.97);
+    if (c.type === 'p' || c.h > 1.001) putColumn(x, z, c.rot, c.h, c.tint);
     else if (c.type === 'r') put('tile-rock', x, 0, z, c.rot, 1, 1, c.tint);
     else if (c.type === 'c') put('tile-crystal', x, 0, z, c.rot, 1, 1, c.tint);
     else if (i === SPAWN) { const n = G.roadList[1] ?? SPAWN + W; put('tile-spawn-end', x, 0, z, Math.atan2(ix(n) - ix(i), iz(n) - iz(i)), 1, 1, 1); }
@@ -548,13 +581,13 @@ function rebuildTerrain() {
   for (const d of G.decor) put(d.n, d.x, d.y, d.z, d.rot, d.s, d.s, 1);
   for (const k in INST) { const L = INST[k]; L.im.count = L.n; L.im.instanceMatrix.needsUpdate = true; if (L.im.instanceColor) L.im.instanceColor.needsUpdate = true; }
 }
-const topY = (i) => (cells[i].type === 'p' ? PY : GY);
+const topY = (i) => (cells[i].type === 'p' ? HL[cells[i].lv] : GY);
 
 // Unsichtbare Klick-Boxen pro Feld
 const PICK = []; const pickMat = new THREE.MeshBasicMaterial({ visible: false }); const pickGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
 function rebuildPicks() {
   if (!PICK.length) for (let i = 0; i < N; i++) { const m = new THREE.Mesh(pickGeo, pickMat); m.userData.i = i; m.position.set(wx(i), 0, wz(i)); scene.add(m); PICK.push(m); }
-  for (let i = 0; i < N; i++) { const c = cells[i]; PICK[i].scale.y = topY(i) * (c.h > 1 ? c.h / PSC * 1 : 1) + (c.tower ? 1.3 : 0) + (i === BASE ? 1.5 : 0); }
+  for (let i = 0; i < N; i++) { const c = cells[i]; PICK[i].scale.y = Math.max(GY, GY * c.h) + (c.tower ? 1.3 : 0) + (i === BASE ? 1.5 : 0); }
 }
 
 // Spawn-Portal und Festung
@@ -596,9 +629,9 @@ function buildTowerVisual(t) {
   Object.assign(t, m); t.g.scale.setScalar(TS); t.g.position.set(wx(t.i), topY(t.i), wz(t.i)); t.head.rotation.y = t.yaw; t.pop = 0.4; scene.add(t.g);
 }
 function tStats(t) {
-  const d = TOWERS[t.type], L = t.level, m = G.mods, onP = cells[t.i].type === 'p';
+  const d = TOWERS[t.type], L = t.level, m = G.mods, lv = cellLv(t.i), onP = lv > 0;
   return {
-    range: d.range * (1 + 0.1 * (L - 1)) * m.range * (onP ? 1 + m.pRange : 1),
+    range: d.range * (1 + 0.1 * (L - 1)) * m.range * (onP ? 1 + m.pRange + LV_RANGE * (lv - 1) : 1),
     dmg: d.dmg * (1 + 0.65 * (L - 1)) * m.dmgAll * (m.dmg[t.type] || 1) * (onP ? 1 + m.pDmg : 1),
     rate: d.rate * (1 + 0.12 * (L - 1)) * m.rate * (t.type === 'gatling' ? m.gatRate : 1) * (G.overload > 0 ? 2 : 1),
     splash: d.splash ? d.splash * m.splash * (1 + 0.1 * (L - 1)) : 0,
@@ -607,14 +640,19 @@ function tStats(t) {
 }
 const upCost = (t) => Math.round(TOWERS[t.type].cost * [0, 0.9, 1.5][t.level] * G.mods.upMul);
 const sammlerYield = (t) => Math.round(TOWERS.sammler.yield * (1 + 0.6 * (t.level - 1)) * G.mods.mine);
+// Ziel: der Gegner in Reichweite, der der Festung am nächsten ist und den der Turm sehen kann
+const _cand = [];
 function findTarget(t, s) {
-  let best = null, bp = 1e9; const r2 = s.range * s.range;
+  const r2 = s.range * s.range; _cand.length = 0;
   for (const e of G.enemies) {
     if (!e.alive || e.spawnT > 0) continue; if (e.air ? !s.air : !s.ground) continue;
     const dx = e.pos.x - t.g.position.x, dz = e.pos.z - t.g.position.z; if (dx * dx + dz * dz > r2) continue;
-    if (e.prog < bp) { bp = e.prog; best = e; }
+    _cand.push(e);
   }
-  return best;
+  if (!_cand.length) return null;
+  _cand.sort((a, b) => a.prog - b.prog);
+  for (const e of _cand) if (e.air || losClear(t.i, e.pos.x, e.pos.z)) return e;
+  return null;
 }
 function muzzle(t, out) { return t.head.localToWorld(out.set(0, 0.32 * TOWERS[t.type].ws, 0.32 * TOWERS[t.type].ws)); }
 function fire(t, e, s) {
@@ -809,6 +847,7 @@ function startWave() {
   initAudio();
   if (G.state !== 'build') return;
   G.wave++; G.state = 'wave'; G.queue = [];
+  for (const t of G.towers) t.fresh = 0; // ab jetzt gilt wieder die normale Rückerstattung
   for (const g of makeWave(G.wave)) { let t = 0.4 + (g.at || 0); for (let k = 0; k < g.c; k++) { G.queue.push({ type: g.t, at: t }); t += g.gap; } }
   G.queue.sort((a, b) => a.at - b.at); G.waveT = 0; G.waveTotal = G.queue.length;
   sfx('horn'); toast(G.wave % 5 === 0 ? `Welle ${G.wave}: Ein Mutterschiff naht!` : `Welle ${G.wave}`); closeSheet(); updateHud();
@@ -826,91 +865,196 @@ function waveDone() {
 
 // ---------------------------------------------------------------- Bauen / Auswahl / Bottom-Sheet
 const sheet = $('#sheet');
-let selMarker, hoverMarker, rangeRing;
+let selMarker, hoverMarker, rangeRing, rangeVis, rangeBlk, ghost = null, ghostMat;
 function initMarkers() {
   selMarker = mesh('selection-a'); selMarker.castShadow = false; selMarker.visible = false; scene.add(selMarker);
   hoverMarker = mesh('selection-b'); hoverMarker.castShadow = false; hoverMarker.visible = false; hoverMarker.material = MAT.decor.clone(); hoverMarker.material.transparent = true; hoverMarker.material.opacity = 0.55; scene.add(hoverMarker);
   rangeRing = new THREE.Group();
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#4aa3ff', transparent: true, opacity: 0.12, depthWrite: false }));
+  rangeVis = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#4aa3ff', transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide }));
+  rangeBlk = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#ff3b4e', transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide }));
   const edge = new THREE.Mesh(new THREE.RingGeometry(0.97, 1, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 1.4, 2.6), transparent: true, opacity: 0.9, depthWrite: false }));
-  rangeRing.add(disc, edge); rangeRing.visible = false; rangeRing.renderOrder = 3; scene.add(rangeRing);
+  rangeRing.userData.edge = edge;
+  rangeRing.add(rangeVis, rangeBlk, edge); rangeRing.visible = false; rangeRing.renderOrder = 3; scene.add(rangeRing);
+  ghostMat = MAT.tower.clone(); ghostMat.transparent = true; ghostMat.opacity = 0.6; ghostMat.depthWrite = false; ghostMat.emissiveIntensity = 0.55;
 }
 function placeMarker(m, i) { m.visible = i >= 0; if (i >= 0) m.position.set(wx(i), topY(i) + 0.015, wz(i)); }
-function showRange(i, r) { rangeRing.visible = true; rangeRing.position.set(wx(i), Math.max(GY, topY(i)) + 0.03, wz(i)); rangeRing.scale.set(r, 1, r); }
+
+// Reichweite am Boden anzeigen: blau = trifft, rot = von höheren Plateaus verdeckt (nur Bodenziele)
+function setPolys(m, arr) { m.geometry.dispose(); m.geometry = new THREE.BufferGeometry(); m.geometry.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); }
+let rangeKey = '', rangeBlocked = false, terrainVer = 0;
+function showRange(i, r) {
+  const lv = cellLv(i), key = [i, r.toFixed(3), lv, G.maxLv, terrainVer].join('|');
+  rangeRing.visible = true; rangeRing.position.set(wx(i), GY + 0.03, wz(i)); rangeRing.userData.edge.scale.set(r, 1, r);
+  if (key === rangeKey) return rangeBlocked;
+  rangeKey = key;
+  const A = 96, dr = 0.1, steps = Math.max(1, Math.ceil(r / dr)), ox = wx(i), oz = wz(i), need = lv < G.maxLv, vis = [], blk = [];
+  for (let a = 0; a < A; a++) {
+    const a0 = a / A * Math.PI * 2, a1 = (a + 1) / A * Math.PI * 2, am = (a + 0.5) / A * Math.PI * 2;
+    const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1), cm = Math.cos(am), sm = Math.sin(am);
+    const emit = (k0, k1, v) => { const r0 = k0 * dr, r1 = Math.min(r, k1 * dr); (v ? vis : blk).push(c0 * r0, 0, s0 * r0, c0 * r1, 0, s0 * r1, c1 * r1, 0, s1 * r1, c0 * r0, 0, s0 * r0, c1 * r1, 0, s1 * r1, c1 * r0, 0, s1 * r0); };
+    let start = 0, cur = null;
+    for (let k = 0; k < steps; k++) {
+      const rr = Math.min(r, (k + 0.5) * dr), v = !need || losClear(i, ox + cm * rr, oz + sm * rr, lv);
+      if (cur === null) cur = v; else if (v !== cur) { emit(start, k, cur); start = k; cur = v; }
+    }
+    emit(start, steps, cur);
+  }
+  setPolys(rangeVis, vis); setPolys(rangeBlk, blk); rangeBlocked = blk.length > 0;
+  return rangeBlocked;
+}
+
+// Rückerstattung: alles, was seit dem letzten Wellenstart investiert wurde, gibt es voll zurück, der Rest zu 70 %
+const sellValue = (t) => Math.round((t.invested - (t.fresh || 0)) * 0.7 + (t.fresh || 0));
 
 const cellName = (c, i) => i === SPAWN ? 'Portal' : i === BASE ? 'Festung' : { g: 'Sandfeld', p: 'Plateau', r: 'Felsen', c: 'Kristallader' }[c.type];
+const lvMarks = (n, of) => `<span class="lv">${Array.from({ length: of }, (_, k) => `<i class="${k < n ? 'f' : ''}"></i>`).join('')}</span>`;
+const plateauBonus = (lv) => Math.round((G.mods.pRange + LV_RANGE * (lv - 1)) * 100);
 function optBtn(act, img, name, cost, sub, dis, poor) {
   return `<button class="opt${poor ? ' poor' : ''}" data-act="${act}"${dis ? ' disabled' : ''}>${img ? `<img src="${img}" alt="">` : ''}<span class="n">${name}</span>${cost !== null ? `<span class="c">${SVG_CR}${cost}</span>` : ''}<span class="s">${sub}</span></button>`;
 }
+const statsHtml = (s, last, lastLbl) => `<div class="stats"><div><b>${Math.round(s.dmg)}</b><span>Schaden</span></div><div><b>${s.rate.toFixed(1)}/s</b><span>Feuerrate</span></div><div><b>${s.range.toFixed(1)}</b><span>Reichweite</span></div><div><b>${last}</b><span>${lastLbl}</span></div></div>`;
+function setSheet(title, desc, html) {
+  sheet.innerHTML = `<div class="sh"><h3>${title}</h3><button class="x" data-act="close" aria-label="Schließen">×</button></div><p class="sd">${desc}</p>${html}`;
+  sheet.classList.add('open');
+}
 function openSheet(i) {
+  if (G.place) cancelPlace();
   G.sel = i; placeMarker(selMarker, i); rangeRing.visible = false;
-  const c = cells[i]; let html = '', title = cellName(c, i), desc = '';
+  const c = cells[i], lv = cellLv(i); let html = '', title = cellName(c, i), desc = '';
   if (c.tower) {
     const t = c.tower, d = TOWERS[t.type];
-    title = `${d.name}<span class="lv">${[1, 2, 3].map((k) => `<i class="${k <= t.level ? 'f' : ''}"></i>`).join('')}</span>`;
+    title = `${d.name}${lvMarks(t.level, 3)}`;
     if (d.eco) {
       desc = `Liefert nach jeder Welle ${sammlerYield(t)} Kristalle.`;
     } else {
-      const s = tStats(t); showRange(i, s.range);
-      desc = d.desc + (c.type === 'p' ? ' · Auf Plateau: mehr Reichweite.' : '');
-      html += `<div class="stats"><div><b>${Math.round(s.dmg)}</b><span>Schaden</span></div><div><b>${s.rate.toFixed(1)}/s</b><span>Feuerrate</span></div><div><b>${s.range.toFixed(1)}</b><span>Reichweite</span></div><div><b>${t.kills || 0}</b><span>Abschüsse</span></div></div>`;
+      const s = tStats(t), blocked = showRange(i, s.range);
+      desc = d.desc + (lv > 0 ? ` · Auf Plateau Stufe ${lv}: +${plateauBonus(lv)} % Reichweite.` : '') + (blocked ? ' Rot: Sicht auf Bodenziele durch höhere Plateaus verdeckt.' : '');
+      html += statsHtml(s, t.kills || 0, 'Abschüsse');
     }
     html += '<div class="opts">';
     if (t.level < 3) { const uc = upCost(t); html += optBtn('upgrade', null, `Ausbauen auf Stufe ${t.level + 1}`, uc, d.eco ? `Ertrag ${sammlerYield({ ...t, level: t.level + 1 })}` : '+65 % Schaden, mehr Reichweite', false, G.crystals < uc).replace('class="opt', 'class="opt wide'); }
-    html += optBtn('sell', null, 'Verkaufen', Math.round(t.invested * 0.7), 'Erstattet 70 %', false, false).replace('class="opt', 'class="opt wide sell');
+    const sub = !(t.fresh > 0) ? 'Erstattet 70 %' : t.fresh >= t.invested ? '100 % zurück bis zum Wellenstart' : 'Neue Ausbauten 100 % zurück bis zum Wellenstart';
+    html += optBtn('sell', null, 'Verkaufen', sellValue(t), sub, false, false).replace('class="opt', 'class="opt wide sell');
     html += '</div>';
+    if (lv > 0) html += '<p class="small">Um das Plateau zu erhöhen oder abzusenken, zuerst den Turm verkaufen.</p>';
   } else if (c.type === 'g' || c.type === 'p') {
-    const blocks = c.type === 'g' && !canBlock(i);
-    desc = c.type === 'p' ? 'Türme auf Plateaus erhalten +30 % Reichweite. Plateaus blockieren den Weg.' : 'Türme blockieren den Weg, die Gegner suchen sich einen neuen.';
+    const blocks = c.type === 'g' && !canBlock(i), cost = G.mods.plateauCost;
+    if (c.type === 'p') {
+      title = `Plateau${lvMarks(lv, MAXLV)}`;
+      desc = `Stufe ${lv} von ${MAXLV}. Türme hier erhalten +${plateauBonus(lv)} % Reichweite. Höhere Plateaus verdecken Türmen auf tieferen Feldern die Sicht auf Bodenziele.`;
+    } else desc = 'Türme blockieren den Weg, die Gegner suchen sich einen neuen.';
     if (blocks) html += '<p class="note">Hier würde der Weg komplett blockiert. Wähle ein anderes Feld.</p>';
     html += '<div class="opts">';
     for (const k of COMBAT) { const d = TOWERS[k]; html += optBtn('build:' + k, THUMB[k], d.name, d.cost, d.desc, blocks, G.crystals < d.cost); }
-    if (c.type === 'g') html += optBtn('raise', null, 'Plateau errichten', G.mods.plateauCost, `1 Terraform-Ladung (${G.charges} übrig)`, blocks || G.charges <= 0, G.crystals < G.mods.plateauCost).replace('class="opt', 'class="opt wide');
-    else html += optBtn('lower', null, 'Plateau abtragen', null, 'Ladung und Kristalle zurück, Feld wird wieder begehbar', false, false).replace('class="opt', 'class="opt wide');
+    const wide = (b) => b.replace('class="opt', 'class="opt wide');
+    if (c.type === 'g') html += wide(optBtn('raise', null, 'Plateau errichten', cost, `1 Terraform-Ladung (${G.charges} übrig)`, blocks || G.charges <= 0, G.crystals < cost));
+    else {
+      if (lv < MAXLV) html += wide(optBtn('raise', null, `Erhöhen auf Stufe ${lv + 1}`, cost, `1 Terraform-Ladung (${G.charges} übrig)`, G.charges <= 0, G.crystals < cost));
+      const to = lv > 1 ? `Stufe ${lv - 1}` : 'Sand';
+      if (c.paid > 0) html += wide(optBtn('lower', null, `Absenken auf ${to}`, null, 'Ladung und Kristalle zurück', false, false));
+      else html += wide(optBtn('lower', null, `Absenken auf ${to}`, null, `Natürliches Gelände: kostet 1 Terraform-Ladung (${G.charges} übrig)`, G.charges <= 0, false));
+    }
     html += '</div>';
   } else if (c.type === 'c') {
     desc = 'Auf einer Kristallader kann ein Sammler gebaut werden.';
     html += '<div class="opts">' + optBtn('build:sammler', THUMB.sammler, 'Sammler', TOWERS.sammler.cost, `+${Math.round(TOWERS.sammler.yield * G.mods.mine)} Kristalle pro Welle`, false, G.crystals < TOWERS.sammler.cost) + '</div>';
   } else if (c.type === 'r') desc = 'Felsen blockieren den Weg. Hier kann nichts gebaut werden.';
   else if (i === SPAWN) desc = 'Hier landen die Eindringlinge. Der markierte Weg zeigt ihre Route.';
-  else if (i === BASE) desc = `Deine Festung. Noch ${G.lives} Leben.`;
-  sheet.innerHTML = `<div class="sh"><h3>${title}</h3><button class="x" data-act="close" aria-label="Schließen">×</button></div><p class="sd">${desc}</p>${html}`;
-  sheet.classList.add('open');
+  else if (i === BASE) desc = `Deine Festung. Noch ${G.lives} Leben. Jeder Gegner, der sie erreicht, kostet Leben (Mutterschiff 6, Panzer 2, alle anderen 1).`;
+  setSheet(title, desc, html);
 }
-function closeSheet() { G.sel = -1; sheet.classList.remove('open'); if (selMarker) selMarker.visible = false; if (rangeRing) rangeRing.visible = false; }
-function refreshSheet() { if (G.sel >= 0 && sheet.classList.contains('open')) openSheet(G.sel); }
+
+// Bauvorschau: Turm erst als Geist zeigen, mit Haken bestätigen, mit Kreuz abbrechen
+function placeCheck(type, i) {
+  const c = cells[i];
+  if (i === SPAWN || i === BASE) return 'Hier kann nicht gebaut werden.';
+  if (c.tower) return 'Auf diesem Feld steht schon ein Turm.';
+  if (type === 'sammler') return c.type === 'c' ? '' : 'Ein Sammler braucht eine Kristallader.';
+  if (c.type === 'r') return 'Auf Felsen kann nichts gebaut werden.';
+  if (c.type === 'c') return 'Auf einer Kristallader geht nur ein Sammler.';
+  if (c.type === 'g' && !canBlock(i)) return 'Hier würde der Weg komplett blockiert.';
+  return '';
+}
+function setGhost(type, i, ok) {
+  if (!ghost || ghost.userData.type !== type) {
+    if (ghost) scene.remove(ghost);
+    const m = towerModel(type, 1, ghostMat); ghost = m.g; ghost.userData.type = type; m.head.rotation.y = Math.PI;
+    ghost.scale.setScalar(TS); ghost.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.renderOrder = 4; } });
+    scene.add(ghost);
+  }
+  ghost.visible = true; ghost.position.set(wx(i), topY(i), wz(i));
+  ghostMat.emissive.setRGB(ok ? 0.25 : 1, ok ? 0.55 : 0.15, ok ? 1 : 0.2);
+}
+function startPlace(type, i) { G.place = { type, i: -1, why: '', route: null }; movePlace(i); sfx('ui'); }
+function movePlace(i) {
+  const P = G.place; P.i = i; P.why = placeCheck(P.type, i); P.route = null;
+  if (!P.why && cells[i].type === 'g') { const r = routeList(bfs(i)); if (r.join() !== G.roadList.join()) P.route = r; }
+  G.sel = i; placeMarker(selMarker, i); setGhost(P.type, i, !P.why);
+  P.blocked = false;
+  if (!P.why && !TOWERS[P.type].eco) P.blocked = showRange(i, tStats({ type: P.type, level: 1, i }).range); else rangeRing.visible = false;
+  renderPlace();
+}
+function renderPlace() {
+  const P = G.place, d = TOWERS[P.type], lv = cellLv(P.i), poor = G.crystals < d.cost;
+  let html = '';
+  if (!d.eco) html += statsHtml(tStats({ type: P.type, level: 1, i: P.i }), lv > 0 ? `Stufe ${lv}` : 'Sand', 'Standort');
+  if (P.why) html += `<p class="note bad">${P.why}</p>`;
+  else if (P.route) html += '<p class="note">Der Turm versperrt den Weg: Die Gegner nehmen dann die orange markierte Route.</p>';
+  if (!P.why && P.blocked) html += '<p class="note">Rot markiert: Dort verdecken höhere Plateaus die Sicht auf Bodenziele.</p>';
+  html += `<div class="opts place"><button class="opt yes${poor ? ' poor' : ''}" data-act="pok"${P.why ? ' disabled' : ''}><span class="n">✓ Bauen</span><span class="c">${SVG_CR}${d.cost}</span></button><button class="opt no" data-act="pcancel"><span class="n">✕ Abbrechen</span></button></div>`;
+  setSheet(`${d.name} platzieren`, 'Tippe auf ein anderes Feld, um die Vorschau zu verschieben. Gebaut wird erst mit dem Haken.', html);
+}
+function cancelPlace() { G.place = null; if (ghost) ghost.visible = false; if (rangeRing) rangeRing.visible = false; }
+function confirmPlace() {
+  const P = G.place; if (!P) return;
+  const i = P.i, type = P.type, d = TOWERS[type], c = cells[i];
+  const why = placeCheck(type, i); if (why) { deny(why); movePlace(i); return; }
+  if (G.crystals < d.cost) { deny('Zu wenig Kristalle'); return; }
+  cancelPlace();
+  const t = { type, level: 1, i, cd: 0.3, yaw: Math.PI, kills: 0, invested: d.cost, fresh: G.state === 'build' ? d.cost : 0, recoil: 0, mat: MAT.tower.clone() };
+  t.mat.emissive = new THREE.Color(0.2, 0.5, 1); t.mat.emissiveIntensity = 0;
+  c.tower = t; G.towers.push(t); addCr(-d.cost); buildTowerVisual(t);
+  dust(new THREE.Vector3(wx(i), topY(i), wz(i)), 16); sfx('build');
+  if (c.type === 'g') terrainChanged(); else rebuildPicks();
+  openSheet(i); updateHud();
+}
+function closeSheet() { cancelPlace(); G.sel = -1; sheet.classList.remove('open'); if (selMarker) selMarker.visible = false; }
+function refreshSheet() { if (G.sel >= 0 && sheet.classList.contains('open')) { if (G.place) renderPlace(); else openSheet(G.sel); } }
+function setLevel(i, lv) {
+  const c = cells[i]; c.lv = lv; c.type = lv > 0 ? 'p' : 'g';
+  G.anims = G.anims.filter((a) => a.i !== i); G.anims.push({ i, from: c.h, to: HL[lv] / GY, t: 0 });
+}
 sheet.addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-act]'); if (!b || b.disabled) return; initAudio();
   const a = b.dataset.act, i = G.sel; if (a === 'close') { closeSheet(); return; }
-  if (i < 0) return; const c = cells[i];
+  if (a === 'pok') { confirmPlace(); return; }
+  if (a === 'pcancel') { const k = G.place ? G.place.i : i; cancelPlace(); sfx('ui'); if (k >= 0) openSheet(k); return; }
+  if (i < 0) return; const c = cells[i], cost = G.mods.plateauCost;
   if (a.startsWith('build:')) {
-    const type = a.slice(6), d = TOWERS[type];
-    if (G.crystals < d.cost) { deny('Zu wenig Kristalle'); return; }
+    const type = a.slice(6);
     if (c.tower) return;
-    if (type === 'sammler' ? c.type !== 'c' : !(c.type === 'g' || c.type === 'p')) return;
-    if (c.type === 'g' && !canBlock(i)) { deny('Das würde den Weg blockieren'); refreshSheet(); return; }
-    const t = { type, level: 1, i, cd: 0.3, yaw: Math.PI, kills: 0, invested: d.cost, recoil: 0, mat: MAT.tower.clone() };
-    t.mat.emissive = new THREE.Color(0.2, 0.5, 1); t.mat.emissiveIntensity = 0;
-    c.tower = t; G.towers.push(t); addCr(-d.cost); buildTowerVisual(t);
-    dust(new THREE.Vector3(wx(i), topY(i), wz(i)), 16); sfx('build');
-    if (c.type === 'g') terrainChanged(); else rebuildPicks();
-    openSheet(i);
+    startPlace(type, i);
   } else if (a === 'raise') {
+    const lv = cellLv(i); if (c.tower || lv >= MAXLV) return;
     if (G.charges <= 0) { deny('Keine Terraform-Ladung mehr'); return; }
-    if (G.crystals < G.mods.plateauCost) { deny('Zu wenig Kristalle'); return; }
-    if (!canBlock(i)) { deny('Das würde den Weg blockieren'); return; }
-    c.type = 'p'; G.charges--; addCr(-G.mods.plateauCost); G.anims.push({ i, from: 1, to: PSC, t: 0 });
-    dust(new THREE.Vector3(wx(i), GY, wz(i)), 22, 1.2); sfx('raise'); shake(0.05); terrainChanged(); openSheet(i);
+    if (G.crystals < cost) { deny('Zu wenig Kristalle'); return; }
+    if (lv === 0 && !canBlock(i)) { deny('Das würde den Weg blockieren'); return; }
+    setLevel(i, lv + 1); c.paid++; G.charges--; addCr(-cost);
+    dust(new THREE.Vector3(wx(i), HL[lv], wz(i)), 22, 1.2); sfx('raise'); shake(0.05); terrainChanged(); openSheet(i);
   } else if (a === 'lower') {
-    c.type = 'g'; G.charges++; addCr(G.mods.plateauCost, false); G.anims.push({ i, from: c.h, to: 1, t: 0 });
-    dust(new THREE.Vector3(wx(i), PY, wz(i)), 18, 1.1); sfx('raise'); terrainChanged(); openSheet(i);
+    const lv = cellLv(i); if (c.tower || lv <= 0) return;
+    if (c.paid > 0) { c.paid--; G.charges++; addCr(cost, false); }
+    else { if (G.charges <= 0) { deny('Keine Terraform-Ladung mehr'); return; } G.charges--; }
+    setLevel(i, lv - 1);
+    dust(new THREE.Vector3(wx(i), HL[lv], wz(i)), 18, 1.1); sfx('raise'); terrainChanged(); openSheet(i);
   } else if (a === 'upgrade') {
     const t = c.tower; if (!t || t.level >= 3) return; const uc = upCost(t);
     if (G.crystals < uc) { deny('Zu wenig Kristalle'); return; }
-    addCr(-uc); t.invested += uc; t.level++; buildTowerVisual(t); rebuildPicks();
+    addCr(-uc); t.invested += uc; if (G.state === 'build') t.fresh = (t.fresh || 0) + uc;
+    t.level++; buildTowerVisual(t); rebuildPicks();
     sparks(t.g.position.clone().setY(topY(i) + 0.8), 18, 1.4, 2.4, 4, 2, 0.16, 0.6); ring(t.g.position, 0.2, 1, 0.4, '#4aa3ff'); sfx('up'); openSheet(i);
   } else if (a === 'sell') {
-    const t = c.tower; if (!t) return; const back = Math.round(t.invested * 0.7);
+    const t = c.tower; if (!t) return; const back = sellValue(t);
     scene.remove(t.g); t.mat.dispose(); c.tower = null; G.towers.splice(G.towers.indexOf(t), 1); addCr(back);
     floatText(new THREE.Vector3(wx(i), topY(i) + 0.6, wz(i)), '+' + back); dust(new THREE.Vector3(wx(i), topY(i), wz(i)), 14); sfx('sell');
     if (c.type === 'g') terrainChanged(); else rebuildPicks();
@@ -944,6 +1088,7 @@ function tap(x, y) {
   if (G.paused || !(G.state === 'build' || G.state === 'wave')) return;
   const i = pick(x, y);
   if (G.arming) { if (i >= 0) orbital(i); return; }
+  if (G.place) { if (i >= 0 && i !== G.place.i) { sfx('ui'); movePlace(i); } return; }
   if (i < 0 || i === G.sel) { closeSheet(); return; }
   sfx('ui'); openSheet(i);
 }
@@ -979,7 +1124,7 @@ $('#bSpeed').addEventListener('click', () => { G.speed = G.speed >= 3 ? 1 : G.sp
 $('#bPause').addEventListener('click', () => { if (G.state === 'build' || G.state === 'wave') pauseMenu(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'wave' && !G.paused) pauseMenu(); });
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { if (G.arming) { G.arming = false; $('#ability').classList.remove('arm'); } else closeSheet(); }
+  if (e.key === 'Escape') { if (G.arming) { G.arming = false; $('#ability').classList.remove('arm'); } else if (G.place) { const k = G.place.i; cancelPlace(); openSheet(k); } else closeSheet(); }
   if (e.key === ' ' && G.state === 'build' && !$('#modal').classList.contains('open')) { e.preventDefault(); startWave(); }
 });
 
@@ -1000,7 +1145,7 @@ function startMenu() {
   const best = store.get('best', 0);
   openModal(`<h1>Dünenwacht</h1>
   <p>Halte die Wüstenfestung gegen 20 Wellen fliegender Eindringlinge. Forme das Gelände, baue Türme und wähle nach jeder Welle eine Verbesserung.</p>
-  <div class="help"><div><b>Bauen</b>Tippe auf ein Sandfeld. Türme versperren den Weg, die Gegner suchen eine neue Route.</div><div><b>Plateaus</b>Kosten eine Terraform-Ladung. Türme darauf schießen weiter.</div><div><b>Steuerung</b>Ein Finger verschiebt, zwei Finger zoomen und drehen.</div></div>
+  <div class="help"><div><b>Bauen</b>Tippe auf ein Feld und wähle einen Turm. Die Vorschau zeigt die Reichweite, gebaut wird erst mit dem Haken. Bis zum Wellenstart gibt es beim Verkauf alles zurück.</div><div><b>Plateaus</b>Bis zu 3 Stufen, je Stufe eine Terraform-Ladung. Je höher, desto weiter schießen Türme darauf. Höhere Plateaus verdecken die Sicht.</div><div><b>Steuerung</b>Ein Finger verschiebt, zwei Finger zoomen und drehen.</div></div>
   <h2>Wähle deinen Kommandanten</h2>
   <div class="cards">${Object.entries(CMDRS).map(([k, c]) => `<button class="card cmd${k === pickCmd ? ' sel' : ''}" data-c="${k}"><span class="em" style="background:${c.col}">${c.em}</span><b>${c.name}</b><span>${c.desc}</span><span>${c.passive}</span></button>`).join('')}</div>
   <div class="row" style="margin-bottom:12px"><span class="small" style="margin:0;min-width:96px">Schwierigkeit</span><div class="seg" id="dseg">${Object.entries(DIFF).map(([k, v]) => `<button data-d="${k}" class="${k === diff ? 'on' : ''}">${v.name}</button>`).join('')}</div></div>
@@ -1063,7 +1208,7 @@ function newGame(cmd, diff) {
   clearWorld();
   Object.assign(G, freshState(cmd, diff));
   G.seed = (Math.random() * 1e9) | 0; genMap(G.seed);
-  G.dist = bfs(); computeRoad(); rebuildTerrain(); rebuildPicks(); buildLandmarks();
+  G.dist = bfs(); computeRoad(); rebuildTerrain(); rebuildPicks(); updateMaxLv(); terrainVer++; buildLandmarks();
   const c = CMDRS[cmd]; $('#ability .em').textContent = c.em; $('#ability .em').style.background = c.col; $('#ability small').textContent = c.ab;
   closeModal(); updateHud(); fitCamera();
   toast('Tippe auf ein Feld, um zu bauen', 2.6);
@@ -1111,9 +1256,11 @@ function makeThumbs() {
 // ---------------------------------------------------------------- Hauptschleife
 const pathDots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.07, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 2.2, 3.6), transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }), 60);
 pathDots.frustumCulled = false; pathDots.renderOrder = 3; scene.add(pathDots);
+const DOT_N = new THREE.Color(1.2, 2.2, 3.6), DOT_PV = new THREE.Color(2.2, 0.55, 0.05);
 function updatePathDots(time) {
-  const L = G.roadList; let n = 0;
-  if ((G.state === 'build' || G.state === 'cards') && L && L.length > 1) {
+  const pv = G.place && G.place.route, L = pv || G.roadList; let n = 0;
+  pathDots.material.color.copy(pv ? DOT_PV : DOT_N);
+  if ((pv || G.state === 'build' || G.state === 'cards') && L && L.length > 1) {
     const total = L.length - 1, sp = 0.55, off = (time * 1.6) % sp;
     for (let s = off; s < total && n < 60; s += sp) {
       const k = Math.floor(s), f = s - k, a = L[k], b = L[k + 1];
@@ -1205,11 +1352,11 @@ function frame(now) {
     await loadAll();
     $('#ldTxt').textContent = 'Baue die Wüste …';
     buildFloor();
-    const caps = { tile: 520 };
+    const caps = { tile: 820 };
     for (const n of ['tile', 'tile-straight', 'tile-corner-round', 'tile-end-round', 'tile-spawn-end', 'tile-rock', 'tile-crystal', 'detail-rocks', 'detail-rocks-large', 'detail-tree', 'detail-tree-large', 'detail-crystal', 'detail-crystal-large', 'detail-dirt', 'detail-dirt-large']) instLayer(n, caps[n] || 140);
     initMarkers(); makeThumbs();
     Object.assign(G, freshState('vega'));
-    G.seed = 12345; genMap(G.seed); G.dist = bfs(); computeRoad(); rebuildTerrain(); rebuildPicks(); buildLandmarks();
+    G.seed = 12345; genMap(G.seed); G.dist = bfs(); computeRoad(); rebuildTerrain(); rebuildPicks(); updateMaxLv(); terrainVer++; buildLandmarks();
     applyQuality(); fitCamera();
     requestAnimationFrame((t) => { last = t; frame(t); });
     startMenu(); G.state = 'menu';
@@ -1218,4 +1365,4 @@ function frame(now) {
     console.error(err); $('#loading').classList.add('err'); $('#ldTxt').textContent = 'Laden fehlgeschlagen: ' + (err && err.message ? err.message : err);
   }
 })();
-window.__dw = { update, waveDone, showCards, G, startWave, spawnEnemy, openSheet, cells: () => cells, TOWERS, useAbility, orbital, canBlock, camera, controls, scene, render };
+window.__dw = { update, waveDone, showCards, G, startWave, spawnEnemy, openSheet, cells: () => cells, TOWERS, useAbility, orbital, canBlock, camera, controls, scene, render, startPlace, movePlace, confirmPlace, cancelPlace, losClear, tStats, sellValue, findTarget, terrainChanged, tap, pick };

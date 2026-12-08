@@ -119,6 +119,14 @@ svg.i{width:18px;height:18px;flex:none;fill:currentColor}
 .lv{display:inline-flex;gap:3px;margin-left:6px;vertical-align:middle}
 .lv i{width:9px;height:9px;border-radius:2px;background:rgba(255,255,255,.18);transform:rotate(45deg)}
 .lv i.f{background:var(--gold)}
+.note.bad{color:#ff9aa5}
+.opts.place{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.opt.yes,.opt.no{flex-direction:row;justify-content:center;gap:10px;min-height:52px;padding:10px}
+.opt.yes{background:linear-gradient(180deg,#56adff,#2f7fe0);color:#051a33;border-color:transparent}
+.opt.yes .n{font-size:17px}.opt.yes .c{color:#2a0f4a}
+.opt.yes.poor .c{color:#7a0b18}
+.opt.no .n{color:#ffb3bb}
+#sheet .small{font-size:12.5px;color:var(--mute);margin:10px 0 0}
 </style>
 <section id="sheet" aria-live="polite"></section>
 

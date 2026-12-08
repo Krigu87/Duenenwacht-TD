@@ -20,7 +20,7 @@ python3 -m http.server 8000
 ```
 
 - `?noauto` an der URL schaltet die automatische Grafikreduktion aus (praktisch für Tests).
-- `window.__dw` ist ein Debug-Zugang in der Browser-Konsole (G = Spielzustand, startWave, spawnEnemy, openSheet, update, useAbility, …).
+- `window.__dw` ist ein Debug-Zugang in der Browser-Konsole (G = Spielzustand, startWave, spawnEnemy, openSheet, update, useAbility, startPlace, movePlace, confirmPlace, losClear, sellValue, findTarget, …).
 
 ## Aufbau
 
@@ -31,11 +31,12 @@ python3 -m http.server 8000
   - Partikel und Effekte: `PSystem`, `debris`, `ring`, `bolt`, `tracer`, `boom`, `dust`
   - Ton: WebAudio-Synthese in `sfx()`, keine Audiodateien
   - Laden: `MODELS`, `prep()` (fügt die Teile eines Modells zusammen und weist Materialien zu)
-  - Karte: `genMap()`, Feldtypen `g` Sand, `p` Plateau, `r` Felsen, `c` Kristallader, `s` Portal, `b` Festung; `bfs()` Abstandsfeld zur Festung, `flowNext()`, `computeRoad()`, `rebuildTerrain()` (InstancedMesh)
-  - Türme: `towerModel()`, `tStats()`, `findTarget()`, `fire()`
+  - Karte: `genMap()`, Feldtypen `g` Sand, `p` Plateau, `r` Felsen, `c` Kristallader, `s` Portal, `b` Festung; jedes Feld hat `lv` (Plateau-Stufe 0–3) und `paid` (selbst bezahlte Stufen); `bfs()` Abstandsfeld zur Festung, `flowNext()`, `routeList()`, `computeRoad()`, `rebuildTerrain()` und `putColumn()` (InstancedMesh, Plateaus als gestapelte Stufen), Höhen in `HL`
+  - Sichtlinie: `losClear()` und `updateMaxLv()`
+  - Türme: `towerModel()`, `tStats()`, `findTarget()` (mit Sichtlinie), `fire()`
   - Gegner: `spawnEnemy()`, `updateEnemy()`, `hurt()`, `kill()`, `leak()`
   - Wellen: `startWave()`, `waveDone()`, `showCards()`
-  - Bedienung: `openSheet()` und der Klick-Handler darunter (build, raise, lower, upgrade, sell), HUD, Menüs
+  - Bedienung: `openSheet()`, Bauvorschau `startPlace()` / `movePlace()` / `renderPlace()` / `confirmPlace()` / `cancelPlace()`, Reichweitenanzeige `showRange()`, `sellValue()`, der Klick-Handler (build, pok, pcancel, raise, lower, upgrade, sell), HUD, Menüs
   - Hauptschleife: `frame()` und `update()`
 - `lib/`: Three.js r170 (MIT-Lizenz) und die benötigten Zusatzmodule
 - `models/`: GLB-Modelle; `Textures/desert.png`, `tower.png` und `enemy.png` sind umgefärbte Versionen von `colormap.png`
@@ -45,8 +46,15 @@ python3 -m http.server 8000
 
 - Spielfeld 9 × 15 Felder, Portal oben, Festung unten.
 - Bodengegner folgen dem kürzesten Weg zur Festung. Türme und Plateaus blockieren Felder, der Weg darf aber nie ganz versperrt werden.
-- Plateau: kostet 1 Terraform-Ladung und 10 Kristalle, gibt Türmen darauf +30 % Reichweite. Pro Welle gibt es 2 Ladungen dazu. Abtragen erstattet beides.
-- Türme: Speerwerfer 50, Kanone 80 (nur Bodenziele, Flächenschaden), Gatling 100, Teslaturm 130 (Kettenblitz). Stufe 2 und 3 kosten 90 % und 150 % des Grundpreises. Verkauf bringt 70 % zurück.
+- Plateaus: bis zu 3 Stufen (Oberkanten 0.9 / 1.4 / 1.9). Jede Stufe kostet 1 Terraform-Ladung und 10 Kristalle. Start mit 5 Ladungen, pro Welle 2 dazu.
+  - Absenken einer selbst gebauten Stufe erstattet Ladung und Kristalle. Natürliche Plateaus (von der Karte erzeugt, immer Stufe 1) abzusenken kostet 1 Ladung und bringt nichts zurück.
+  - Steht ein Turm auf dem Feld, kann es weder erhöht noch abgesenkt werden.
+  - Türme auf Plateaus: Stufe 1 +30 % Reichweite, jede weitere Stufe +15 % (Stufe 2 +45 %, Stufe 3 +60 %). Die Karte „Höhenvorteil“ gibt zusätzlich +15 % Reichweite und Schaden auf jedem Plateau.
+- Sichtlinie: Ein Plateau, das höher ist als der Standplatz eines Turms, verdeckt alles dahinter. Das gilt nur für Bodenziele, Flieger sind immer sichtbar. Gleich hohe oder tiefere Felder verdecken nichts. Die Reichweitenanzeige zeigt verdeckte Bereiche rot.
+- Turmbau mit Vorschau: Turm im Baumenü wählen, dann erscheint ein halbdurchsichtiger Turm mit Reichweite (und, falls er den Weg versperrt, die neue Route in Orange). Antippen eines anderen Feldes verschiebt die Vorschau. Gebaut und bezahlt wird erst mit dem Haken, das Kreuz bricht ab.
+- Türme: Speerwerfer 50, Kanone 80 (nur Bodenziele, Flächenschaden), Gatling 100, Teslaturm 130 (Kettenblitz). Stufe 2 und 3 kosten 90 % und 150 % des Grundpreises.
+- Verkauf: Alles, was in der laufenden Bauphase (seit dem letzten Wellenstart) in einen Turm investiert wurde, gibt es zu 100 % zurück, den Rest zu 70 %. Wer während einer Welle baut, bekommt 70 %.
+- Festung: 20 Leben. Gegner greifen nicht an, sondern kosten Leben, wenn sie die Festung erreichen (Mutterschiff 6, Panzer 2, alle anderen 1).
 - Sammler (75) nur auf Kristalladern, bringt nach jeder Welle Kristalle.
 - Gegner: Späher, Schwärmer, Panzer (mit Panzerung), Jäger (Flieger, fliegt direkt zur Festung), Mutterschiff (Boss alle 5 Wellen).
 - Lebenspunkte der Gegner wachsen mit `hpMul(n) = 1 + 0.22·(n−1) + 0.017·(n−1)²`, dazu die Schwierigkeit Leicht, Normal oder Schwer.
@@ -55,13 +63,14 @@ python3 -m http.server 8000
 
 ## Offene Wünsche von Krigu (noch NICHT umsetzen, Krigu entscheidet)
 
-- Turmbau: Beim Antippen eines Turms im Baumenü wird er sofort gebaut. Krigu möchte vorher den Radius sehen.
-  - Option A: Bau erst nach Bestätigung mit Haken oder Kreuz.
-  - Option B: Türme, die vor dem nächsten Wellenstart gebaut wurden, können zu 100 % zurückverkauft werden.
+- Türme sollen nicht auf die Lauffläche der Gegner gebaut werden können, ohne dass dort zuerst ein Plateau steht, damit Türme nicht zusätzlich zum Wege-Bauen genutzt werden. Offen: Gilt das für alle Sandfelder (Türme nur noch auf Plateaus) oder nur für die aktuell markierte Route?
+- Etwas mehr Felsen und Kristalladern verteilen, damit man den Weg nicht beliebig lenken kann (heute 9 Felsen, 3 Kristalladern). Anzahl noch offen.
+- Festung eventuell mit Lebenspunkten (HP) statt 20 Leben. Noch nicht entschieden.
+- Graben unter Sandniveau ist ausdrücklich nicht gewünscht.
 - Weitere Änderungen an den Spielregeln folgen.
 
 ## Bekannte Punkte
 
 - Auf echten Handys ist die Leistung noch nicht getestet, getestet wurde nur mit Software-Rendering. Bei unter 28 FPS schaltet das Spiel die Grafik automatisch herunter.
-- Die Balance wurde mit einem einfachen Bot geprüft: Wer den Weg nicht mit Plateaus verlängert, bekommt ab etwa Welle 14 Probleme.
+- Die Balance wurde mit einem einfachen Bot geprüft: Wer den Weg nicht mit Plateaus verlängert, bekommt ab etwa Welle 14 Probleme. Das war vor den Plateau-Stufen und der Sichtlinie; seither nicht neu geprüft.
 - Für eine Veröffentlichung als claude.ai-Artifact müssen die `.glb`-Dateien in eine JavaScript-Datei (Base64) verpackt werden, weil der Artifact-Server keine `.glb` ausliefert.
