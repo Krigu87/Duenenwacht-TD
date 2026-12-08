@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Dünenwacht</title>
+<meta name="claude:search" content="Dünenwacht ist ein 3D-Tower-Defense-Spiel im Browser: Man verteidigt eine Wüstenfestung gegen Wellen von UFOs. Man baut Türme, errichtet Plateaus, um den Weg der Gegner umzuleiten, und wählt nach jeder Welle eine Verbesserungskarte. Low-Poly-Diorama-Look mit Sand, blauen Türmen und leuchtenden Effekten, ähnlich wie Roguelike-Tower-Defense-Spiele.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Chakra+Petch:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: kernig-verspielt, wie ein Kommandopult auf einem Wüstenplaneten.
+   IDEA: ein Tabletop-Diorama unter Glas, die Bedienelemente sind Messing-/Stahlschilder am Rand.
+   PICTURE: die 3D-Karte füllt den ganzen Bildschirm, UI schwebt als dunkle Schilder darüber.
+   COLOUR+TYPE: Sand #ecd09b als Welt, Nachtblau-Schilder, Stahlblau #4aa3ff für eigene Technik, Kristallviolett als Währung; Chakra Petch für Zahlen/Titel, Barlow für Text.
+   LAYOUT: oben Ressourcen, unten Kommandant + Wellenstart, Bauen über ein Bottom-Sheet. */
+:root{--panel:rgba(19,29,43,.84);--panel2:rgba(25,38,56,.96);--line:rgba(255,255,255,.1);--ink:#f6f0e6;--mute:#aab6c4;--accent:#4aa3ff;--crystal:#cf98ff;--danger:#ff5f70;--ok:#62d891;--gold:#ffc552;--sand:#ecd09b;
+--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);
+--title:'Chakra Petch',system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#f1d9b0;color:var(--ink);font:15px/1.4 Barlow,system-ui,sans-serif;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;touch-action:none;overscroll-behavior:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+svg.i{width:18px;height:18px;flex:none;fill:currentColor}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#fx{position:fixed;inset:0;pointer-events:none;z-index:4;overflow:hidden}
+.ft{position:absolute;left:0;top:0;font:700 15px var(--title);color:var(--crystal);text-shadow:0 1px 0 rgba(0,0,0,.45),0 0 8px rgba(0,0,0,.25);white-space:nowrap;will-change:transform}
+.ft.gold{color:var(--gold)}.ft.red{color:var(--danger)}.ft.blue{color:#9fd0ff}
+.hud{position:fixed;left:0;right:0;display:flex;gap:8px;pointer-events:none;z-index:6}
+.hud>*{pointer-events:auto}
+.top{top:0;padding:calc(var(--sat) + 10px) calc(var(--sar) + 10px) 0 calc(var(--sal) + 10px);justify-content:space-between;align-items:flex-start}
+.chips{display:flex;flex-wrap:wrap;gap:6px;max-width:70%}
+.chip{display:flex;align-items:center;gap:6px;height:38px;background:var(--panel);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);padding:0 11px;border-radius:12px;font:600 17px var(--title);box-shadow:0 3px 12px rgba(60,35,10,.18);border:1px solid var(--line)}
+.chip .i{width:17px;height:17px}
+#cCr .i{color:var(--crystal)}#cHp .i{color:var(--danger)}#cTf .i{color:var(--sand)}#cWv .i{color:var(--accent)}
+.chip.bump{animation:bump .35s}
+@keyframes bump{40%{transform:scale(1.12)}}
+.chip.bad{animation:shake .4s}
+@keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.tools{display:flex;gap:6px;flex:none}
+@media(max-width:430px){.chips{gap:4px;max-width:none;flex-wrap:nowrap}.chip{padding:0 8px;gap:4px;font-size:15px;height:36px}.chip .i{width:14px;height:14px}.top{gap:4px}.ib{width:40px;height:40px}}
+.ib{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:var(--panel);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid var(--line);box-shadow:0 3px 12px rgba(60,35,10,.18)}
+.ib.on{background:var(--accent);color:#06203d}
+.ib b{font:700 14px var(--title)}
+#toast{position:fixed;left:50%;top:calc(var(--sat) + 64px);transform:translate(-50%,-8px);opacity:0;z-index:7;background:var(--panel2);padding:9px 16px;border-radius:12px;font-weight:600;pointer-events:none;transition:opacity .2s,transform .2s;max-width:90vw;text-align:center;border:1px solid var(--line)}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+<canvas id="c"></canvas>
+<div id="fx"></div>
+<header class="hud top">
+  <div class="chips">
+    <div class="chip" id="cCr" title="Kristalle"><svg class="i" viewBox="0 0 24 24"><path d="M12 2 4 9l8 13 8-13z"/></svg><span>0</span></div>
+    <div class="chip" id="cHp" title="Leben der Basis"><svg class="i" viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.6 4.6 0 0 1 8-3.1A4.6 4.6 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg><span>20</span></div>
+    <div class="chip" id="cTf" title="Terraform-Ladungen für Plateaus"><svg class="i" viewBox="0 0 24 24"><path d="M2 20 9 8l4 6 3-4 6 10z"/></svg><span>5</span></div>
+    <div class="chip" id="cWv" title="Welle"><svg class="i" viewBox="0 0 24 24"><path d="M3 5h11l-2 4h9l-9 11 2-7H5z"/></svg><span>0/20</span></div>
+  </div>
+  <div class="tools">
+    <button class="ib" id="bSpeed" aria-label="Spieltempo"><b>1×</b></button>
+    <button class="ib" id="bPause" aria-label="Pause und Menü"><svg class="i" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+  </div>
+</header>
+<div id="toast"></div>
+
+<style>
+.bottom{bottom:0;padding:0 calc(var(--sar) + 10px) calc(var(--sab) + 12px) calc(var(--sal) + 10px);align-items:flex-end;justify-content:center}
+#ability{position:relative;width:68px;height:68px;border-radius:50%;flex:none;background:var(--panel2);border:2px solid var(--line);display:grid;place-items:center;box-shadow:0 4px 16px rgba(60,35,10,.25)}
+#ability .ring{position:absolute;inset:-2px;border-radius:50%;background:conic-gradient(var(--gold) calc(var(--p,1)*360deg),transparent 0);-webkit-mask:radial-gradient(circle,transparent 30px,#000 31px);mask:radial-gradient(circle,transparent 30px,#000 31px)}
+#ability .em{width:50px;height:50px;border-radius:50%;display:grid;place-items:center;font:700 20px var(--title);color:#1a1205;background:var(--gold)}
+#ability.cool .em{filter:grayscale(.8) brightness(.6)}
+#ability.arm{animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px rgba(255,197,82,.35)}}
+#ability small{position:absolute;bottom:-4px;left:50%;transform:translateX(-50%);font:700 10.5px var(--title);white-space:nowrap;color:var(--ink);background:var(--panel2);padding:1px 7px;border-radius:6px;border:1px solid var(--line)}
+#waveBtn{flex:1;max-width:420px;min-height:68px;border-radius:18px;background:linear-gradient(180deg,#56adff,#2f7fe0);color:#051a33;padding:8px 14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;box-shadow:0 5px 0 #1c5aa6,0 8px 22px rgba(30,70,130,.35);transition:transform .08s}
+#waveBtn:active{transform:translateY(3px);box-shadow:0 2px 0 #1c5aa6}
+#waveBtn .t{font:700 18px var(--title)}
+#waveBtn .pv{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;font:600 13px var(--title)}
+#waveBtn .pv span{display:flex;align-items:center;gap:2px}
+#waveBtn .pv img{width:24px;height:24px}
+#waveBtn.running{background:var(--panel);color:var(--ink);box-shadow:0 3px 12px rgba(60,35,10,.2);cursor:default}
+#waveBtn.running .t{font-size:16px}
+.bar{height:6px;width:100%;max-width:240px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--danger);width:0}
+</style>
+<footer class="hud bottom" id="bottom">
+  <button id="ability" aria-label="Kommandanten-Fähigkeit"><span class="ring"></span><span class="em">V</span><small>Orbitalschlag</small></button>
+  <button id="waveBtn"><span class="t">Welle 1 starten</span><span class="pv"></span></button>
+</footer>
+
+<style>
+#sheet{position:fixed;left:0;right:0;bottom:0;z-index:8;background:var(--panel2);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-radius:20px 20px 0 0;padding:14px calc(var(--sar) + 14px) calc(var(--sab) + 14px) calc(var(--sal) + 14px);transform:translateY(105%);transition:transform .22s cubic-bezier(.2,.8,.2,1);box-shadow:0 -8px 30px rgba(40,25,10,.3);max-width:760px;margin:0 auto;border:1px solid var(--line);border-bottom:0;max-height:70vh;overflow-y:auto}
+#sheet.open{transform:none}
+.sh{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.sh h3{margin:0;font:700 20px var(--title);flex:1}
+.sh .x{width:40px;height:40px;border-radius:10px;background:rgba(255,255,255,.08);display:grid;place-items:center;font-size:22px;line-height:1}
+.sd{color:var(--mute);margin:0 0 12px;font-size:14px}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media(min-width:620px){.opts{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.opt{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 6px 10px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid var(--line);text-align:center;min-height:44px}
+.opt:not(:disabled):active{background:rgba(74,163,255,.25)}
+.opt img{width:64px;height:64px}
+.opt .n{font:700 15px var(--title)}
+.opt .c{display:flex;align-items:center;gap:3px;font:700 14px var(--title);color:var(--crystal)}
+.opt .c .i{width:13px;height:13px}
+.opt .s{font-size:12.5px;color:var(--mute);line-height:1.25}
+.opt:disabled{opacity:.45}
+.opt.poor .c{color:var(--danger)}
+.opt.wide{grid-column:1/-1;flex-direction:row;justify-content:center;gap:10px;padding:10px}
+.opt.sell .n{color:#ffb3bb}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 12px}
+.stats div{background:rgba(255,255,255,.06);border-radius:10px;padding:6px 8px}
+.stats b{display:block;font:700 16px var(--title)}
+.stats span{font-size:12px;color:var(--mute)}
+.note{font-size:13px;color:var(--gold);margin:-4px 0 10px}
+.lv{display:inline-flex;gap:3px;margin-left:6px;vertical-align:middle}
+.lv i{width:9px;height:9px;border-radius:2px;background:rgba(255,255,255,.18);transform:rotate(45deg)}
+.lv i.f{background:var(--gold)}
+</style>
+<section id="sheet" aria-live="polite"></section>
+
+<style>
+#modal{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;background:rgba(18,14,10,.5);padding:calc(var(--sat) + 16px) calc(var(--sar) + 14px) calc(var(--sab) + 16px) calc(var(--sal) + 14px);overflow-y:auto}
+#modal.open{display:flex}
+.panel{width:100%;max-width:780px;margin:auto;background:var(--panel2);border-radius:22px;padding:22px clamp(16px,4vw,30px);border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.panel h1{margin:0 0 4px;font:700 clamp(34px,7vw,52px)/1.05 var(--title);text-wrap:balance}
+.panel h2{margin:0 0 6px;font:700 clamp(26px,5vw,36px)/1.1 var(--title);text-wrap:balance}
+.panel p{color:var(--mute);margin:0 0 14px;max-width:62ch}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0 16px}
+@media(max-width:640px){.cards{grid-template-columns:minmax(0,1fr)}}
+.card{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:14px;border-radius:16px;background:rgba(255,255,255,.06);border:2px solid var(--line);min-height:44px;transition:border-color .15s,transform .15s}
+.card:hover,.card.sel{border-color:var(--accent)}
+.card.sel{background:rgba(74,163,255,.14)}
+.card .tag{font:700 12px var(--title);padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.1);color:var(--sand)}
+.card .tag.t-speer,.card .tag.t-kanone,.card .tag.t-gatling,.card .tag.t-tesla{background:rgba(74,163,255,.2);color:#a8d4ff}
+.card .tag.t-eco{background:rgba(207,152,255,.2);color:var(--crystal)}
+.card .tag.t-base{background:rgba(255,95,112,.2);color:#ffb3bb}
+.card b{font:700 18px var(--title)}
+.card span{color:var(--mute);font-size:14px}
+.card.cmd{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:12px;row-gap:2px;align-items:start}
+.card.cmd .em{grid-row:span 3}
+.card .em{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font:700 19px var(--title);color:#1a1205}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.big{min-height:52px;padding:0 24px;border-radius:14px;background:linear-gradient(180deg,#56adff,#2f7fe0);color:#051a33;font:700 18px var(--title);box-shadow:0 4px 0 #1c5aa6}
+.big:active{transform:translateY(2px);box-shadow:0 2px 0 #1c5aa6}
+.big:disabled{opacity:.5}
+.ghost{min-height:48px;padding:0 18px;border-radius:14px;background:rgba(255,255,255,.08);font:600 16px var(--title)}
+.seg{display:inline-flex;background:rgba(255,255,255,.07);border-radius:12px;padding:3px}
+.seg button{min-height:40px;padding:0 14px;border-radius:9px;font:600 14px var(--title);color:var(--mute)}
+.seg button.on{background:var(--accent);color:#06203d}
+.help{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:4px 0 14px}
+@media(max-width:640px){.help{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.help{gap:6px}.help div{padding:8px 10px}.panel{padding:18px 16px}.cards{gap:8px;margin:10px 0 14px}.card{padding:11px 12px}}
+.help div{font-size:14px;color:var(--mute);background:rgba(255,255,255,.04);border-radius:12px;padding:10px 12px}
+.help b{display:block;color:var(--ink);font:700 15px var(--title);margin-bottom:2px}
+.small{font-size:12.5px;color:var(--mute);margin-top:14px}
+.statline{display:flex;gap:18px;flex-wrap:wrap;margin:6px 0 16px}
+.statline div b{display:block;font:700 28px var(--title)}
+.statline div span{color:var(--mute);font-size:13px}
+</style>
+<div id="modal" role="dialog" aria-modal="true"></div>
+
+<style>
+#loading{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:radial-gradient(ellipse at 50% 40%,#f6e3c0,#e2bf86);color:#3a2812;transition:opacity .5s}
+#loading h1{margin:0;font:700 clamp(40px,9vw,64px)/1 var(--title);color:#2b4f7a}
+#loading p{margin:0;font-weight:600}
+#loading .bar{max-width:260px;height:8px;background:rgba(58,40,18,.15)}
+#loading .bar i{background:#2f7fe0}
+#loading.err p{color:#a3202f}
+</style>
+<div id="loading"><h1>Dünenwacht</h1><div class="bar"><i id="ldBar"></i></div><p id="ldTxt">Lade Modelle …</p></div>
+
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/jsm/"}}</script>
+<script type="module" src="game.js"></script>
+</body>
+</html>
