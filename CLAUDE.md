@@ -13,8 +13,12 @@
 
 ## Ziel und Veröffentlichung
 
-- Hauptsächlich ein Handy-Spiel (iPhone und Android) im Browser. Der PC läuft über denselben Link mit, eine eigene PC-Version ist nicht geplant.
+- Ziel ist eine Handy-App (iPhone und Android), umgesetzt wie bei Krigus Budgetkompass als installierbare Web-App: `manifest.webmanifest`, Service Worker `sw.js` (offline spielbar), App-Symbole `icon-*.png`. Der PC läuft über denselben Link mit, eine eigene PC-Version ist nicht geplant.
+- Die App-Symbole sind Platzhalter, aus den Spielmodellen gerendert. Krigu macht später ein eigenes Symbol.
+- Nach jeder Änderung an Spieldateien `python3 tools/make_sw.py` ausführen. Das schreibt `sw.js` mit der Dateiliste und einer neuen Prüfsumme neu.
+- Schriften liegen lokal in `fonts/` (SIL OFL), damit nichts von Google geladen wird.
 - Online über GitHub Pages: https://krigu87.github.io/Duenenwacht-TD/ (Zweig `main`, Hauptordner; `.nojekyll` schaltet Jekyll ab).
+- Lizenz: PolyForm Noncommercial 1.0.0, Urheber «Krigu87» (siehe `LICENSE` und README). Spielen und Teilen erlaubt, Verkaufen nicht.
 - Ohne Werbung und ohne Kaufpreis. Falls es später in einen Store kommt, dann höchstens in den Google Play Store (einmalig 25 USD), nicht in den App Store (99 USD pro Jahr).
 
 ## Starten
@@ -74,10 +78,10 @@ python3 -m http.server 8000
 
 - Festung eventuell mit Lebenspunkten (HP) statt 20 Leben. Noch nicht entschieden.
 - Reichweite eventuell als leuchtende oder umrandete Felder statt als Kreis anzeigen. Geschmackssache, vorerst bleibt der Kreis.
-- Einstellungsmenü (Musik, Soundeffekte getrennt, Schwierigkeit, Spielanleitung, Grafik). Vorschlag an Krigu ausstehend; Musik gibt es bisher keine.
-- Als App auf dem Handy installierbar machen (Web-App zum Startbildschirm). Vorgeschlagen, noch nicht entschieden.
+- Einstellungsmenü: Musik und Soundeffekte getrennt (an/aus, Lautstärke), eventuell Vibration. Grafikeinstellung hält Krigu für unnötig (die automatische Grafikreduktion bleibt). Noch nicht freigegeben.
+- Hintergrundmusik: Krigu überlegt, eigene Lieder mit Suno zu machen und hochzuladen. Rechte vorher prüfen (Gratis-Plan nur private, nicht-kommerzielle Nutzung).
+- Tutorial statt Spielanleitung: beim ersten Spiel Schritt für Schritt (Turm bauen, Plateau bauen, Weg umleiten), mit blinkenden oder umkreisten Zielen, überspringbar. Noch nicht freigegeben.
 - Verschiedene Level oder Kartentypen. Bisher erzeugt jeder Einsatz eine zufällige Karte.
-- Lizenz: Spielen soll erlaubt sein, Verkaufen nicht. Vorschlag PolyForm Noncommercial 1.0.0, Krigu entscheidet.
 - Graben unter Sandniveau ist ausdrücklich nicht gewünscht.
 - Weitere Änderungen an den Spielregeln folgen.
 

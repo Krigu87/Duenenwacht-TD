@@ -1159,7 +1159,7 @@ function startMenu() {
   <div class="row" style="margin-bottom:12px"><span class="small" style="margin:0;min-width:96px">Schwierigkeit</span><div class="seg" id="dseg">${Object.entries(DIFF).map(([k, v]) => `<button data-d="${k}" class="${k === diff ? 'on' : ''}">${v.name}</button>`).join('')}</div></div>
   <div class="row" style="margin-bottom:16px"><span class="small" style="margin:0;min-width:96px">Grafik</span>${qualSeg()}</div>
   <div class="row"><button class="big" id="go">Einsatz starten</button></div>
-  <p class="small">${best ? `Bester Einsatz: Welle ${best}. ` : ''}3D-Modelle: Kenney.nl (CC0). Ein Prototyp, gebaut mit Three.js.</p>`);
+  <p class="small">${best ? `Bester Einsatz: Welle ${best}. ` : ''}© 2026 Krigu87 · 3D-Modelle: Kenney.nl (CC0) · gebaut mit Three.js</p>`);
   modal.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => { pickCmd = b.dataset.c; modal.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('sel', x === b)); sfx('ui'); }));
   bindQual();
   modal.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => { diff = b.dataset.d; modal.querySelectorAll('[data-d]').forEach((x) => x.classList.toggle('on', x === b)); sfx('ui'); }));

@@ -4,6 +4,13 @@ Ein 3D-Tower-Defense im Browser: Verteidige eine Wüstenfestung gegen 20 Wellen 
 
 **Online spielen:** https://krigu87.github.io/Duenenwacht-TD/ (gedacht fürs Handy, läuft aber auch am PC)
 
+## Als App installieren
+
+Dünenwacht lässt sich wie eine App auf den Startbildschirm legen und läuft danach im Vollbild, auch ohne Internet.
+
+- **Android (Chrome):** Seite öffnen → Menü ⋮ → «App installieren» oder «Zum Startbildschirm hinzufügen»
+- **iPhone (Safari):** Seite öffnen → Teilen-Symbol → «Zum Home-Bildschirm»
+
 ## Lokal starten
 
 Im Projektordner einen lokalen Webserver starten und die Seite im Browser öffnen:
@@ -37,9 +44,17 @@ Dann `http://localhost:8000` aufrufen. Ein Doppelklick auf `index.html` funktion
 - `game.js`: die gesamte Spiellogik
 - `models/`: 3D-Modelle (GLB) und umgefärbte Texturen
 - `lib/`: Three.js r170 und benötigte Zusatzmodule
+- `fonts/`: Schriften Barlow und Chakra Petch
+- `manifest.webmanifest`, `sw.js`, `icon-*.png`: App-Einstellungen, Offline-Speicher und App-Symbole
+- `tools/make_sw.py`: erzeugt `sw.js` neu (nach jeder Änderung an Spieldateien ausführen)
 - `tools/recolor.py`: erzeugt die umgefärbten Texturen neu (braucht Pillow)
 
-## Mitwirkende und Lizenzen
+## Lizenz
 
-- 3D-Modelle: Kenney Tower Defense Kit 2.0, www.kenney.nl, Lizenz CC0 (siehe `models/KENNEY-LICENSE.txt`)
+© 2026 Krigu87. Der eigene Code und das Spieldesign von Dünenwacht stehen unter der **PolyForm Noncommercial License 1.0.0** (siehe `LICENSE`). Kurz gesagt: Spielen, Weitergeben und Verändern für nicht-kommerzielle Zwecke ist erlaubt, Verkaufen und jede andere kommerzielle Nutzung nicht. Rechtlich gilt der englische Lizenztext.
+
+Fremde Bestandteile behalten ihre eigenen Lizenzen:
+
+- 3D-Modelle: Kenney Tower Defense Kit 2.0, www.kenney.nl, CC0 (siehe `models/KENNEY-LICENSE.txt`)
 - Three.js r170, MIT-Lizenz (siehe `lib/THREE-LICENSE.txt`)
+- Schriften Barlow und Chakra Petch, SIL Open Font License 1.1 (siehe `fonts/`)

@@ -5,10 +5,21 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Dünenwacht</title>
 <meta name="claude:search" content="Dünenwacht ist ein 3D-Tower-Defense-Spiel im Browser: Man verteidigt eine Wüstenfestung gegen Wellen von UFOs. Man baut Türme, errichtet Plateaus, um den Weg der Gegner umzuleiten, und wählt nach jeder Welle eine Verbesserungskarte. Low-Poly-Diorama-Look mit Sand, blauen Türmen und leuchtenden Effekten, ähnlich wie Roguelike-Tower-Defense-Spiele.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Chakra+Petch:wght@600;700&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#131d2b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Dünenwacht">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
+/* Schriften lokal (SIL Open Font License, siehe fonts/), damit die App offline läuft und nichts von Google lädt */
+@font-face{font-family:'Barlow';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/barlow-400-latin.woff2) format('woff2')}
+@font-face{font-family:'Barlow';font-style:normal;font-weight:500;font-display:swap;src:url(fonts/barlow-500-latin.woff2) format('woff2')}
+@font-face{font-family:'Barlow';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/barlow-600-latin.woff2) format('woff2')}
+@font-face{font-family:'Chakra Petch';font-style:normal;font-weight:600;font-display:swap;src:url(fonts/chakrapetch-600-latin.woff2) format('woff2')}
+@font-face{font-family:'Chakra Petch';font-style:normal;font-weight:700;font-display:swap;src:url(fonts/chakrapetch-700-latin.woff2) format('woff2')}
 /* VOICE: kernig-verspielt, wie ein Kommandopult auf einem Wüstenplaneten.
    IDEA: ein Tabletop-Diorama unter Glas, die Bedienelemente sind Messing-/Stahlschilder am Rand.
    PICTURE: die 3D-Karte füllt den ganzen Bildschirm, UI schwebt als dunkle Schilder darüber.
@@ -183,5 +194,6 @@ svg.i{width:18px;height:18px;flex:none;fill:currentColor}
 
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/jsm/"}}</script>
 <script type="module" src="game.js"></script>
+<script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>
 </html>
