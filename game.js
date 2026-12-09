@@ -30,6 +30,11 @@ const DIRS = [[0, 1], [1, 0], [-1, 0], [0, -1]];
 const ix = (i) => i % W, iz = (i) => (i / W) | 0;
 const wx = (i) => ix(i) - (W - 1) / 2, wz = (i) => iz(i) - (H - 1) / 2;
 const SVG_CR = '<svg class="i" viewBox="0 0 24 24"><path d="M12 2 4 9l8 13 8-13z"/></svg>';
+const GEAR_SVG = (() => {
+  const T = 8, R = 10.8, r = 8, s = Math.PI / T, pts = [];
+  for (let k = 0; k < T; k++) { const a = k * 2 * s; for (const [ang, rad] of [[a - s * 0.55, r], [a - s * 0.32, R], [a + s * 0.32, R], [a + s * 0.55, r]]) pts.push(`${(12 + Math.cos(ang) * rad).toFixed(2)} ${(12 + Math.sin(ang) * rad).toFixed(2)}`); }
+  return `<svg class="i" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M${pts.join('L')}Z M15.6 12A3.6 3.6 0 1 0 8.4 12A3.6 3.6 0 1 0 15.6 12Z"/></svg>`;
+})();
 
 const TOWERS = {
   speer: { name: 'Speerwerfer', cost: 50, dmg: 15, rate: 1.15, range: 3.1, air: true, ground: true, weapon: 'weapon-ballista', ws: 1.25, pieces: ['tower-square-bottom-a', 'tower-square-middle-a', 'tower-square-top-a'], desc: 'Schnell, trifft auch Flieger' },
@@ -72,6 +77,7 @@ const CARDS = [
 ];
 
 function makeWave(n) {
+  if (G.tut && n === 1) return [{ t: 'spaeher', c: 4, gap: 1.6 }]; // kurze Übungswelle
   if (n === 1) return [{ t: 'spaeher', c: 8, gap: 1.1 }];
   if (n === 2) return [{ t: 'spaeher', c: 10, gap: 0.9 }, { t: 'schwarm', c: 6, gap: 0.45, at: 6 }];
   if (n === 3) return [{ t: 'schwarm', c: 16, gap: 0.4 }, { t: 'spaeher', c: 6, gap: 0.8, at: 4 }];
@@ -308,12 +314,16 @@ let toastT = 0;
 function toast(t, dur = 1.8) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); toastT = dur; }
 
 // ---------------------------------------------------------------- Ton (WebAudio-Synthese)
-const SND = { ctx: null, out: null, noise: null, on: store.get('snd', true), last: {} };
+const SND = { ctx: null, out: null, noise: null, on: store.get('snd', true), vol: store.get('sndVol', 1), last: {} };
+// Einstellungen: Musik (Lieder folgen noch), Vibration nur auf Geräten, die es können (Android; iPhone-Web-Apps nicht)
+const SET = { musOn: store.get('musOn', true), musVol: store.get('musVol', 0.7), vib: store.get('vib', true) };
+const canVib = coarse && typeof navigator.vibrate === 'function';
+function vib(p) { if (canVib && SET.vib) try { navigator.vibrate(p); } catch { /* egal */ } }
 function initAudio() {
   if (SND.ctx) { if (SND.ctx.state === 'suspended') SND.ctx.resume().catch(() => {}); return; }
   try {
     const C = window.AudioContext || window.webkitAudioContext; SND.ctx = new C();
-    SND.out = SND.ctx.createGain(); SND.out.gain.value = 0.3;
+    SND.out = SND.ctx.createGain(); SND.out.gain.value = 0.3 * SND.vol;
     const comp = SND.ctx.createDynamicsCompressor(); SND.out.connect(comp); comp.connect(SND.ctx.destination);
     const b = SND.ctx.createBuffer(1, SND.ctx.sampleRate, SND.ctx.sampleRate); const d = b.getChannelData(0);
     for (let k = 0; k < d.length; k++) d[k] = Math.random() * 2 - 1;
@@ -441,7 +451,7 @@ function freshState(cmd, diff = 'normal') {
   return {
     state: 'build', cmd, diff, mods: m, crystals: 250 + DIFF[diff].cr, lives: 20, maxLives: 20, charges: 5, wave: 0, speed: G.speed || 1, paused: false,
     enemies: [], towers: [], shots: [], queue: [], waveT: 0, waveTotal: 0, kills: 0, sel: -1, arming: false,
-    abilityCd: 0, overload: 0, frost: 0, dist: null, place: null, maxLv: 0, road: new Map(), roadList: [], rim: [], decor: [], usedCards: new Set(), endless: false, anims: [], seed: 0,
+    tut: false, abilityCd: 0, overload: 0, frost: 0, dist: null, place: null, maxLv: 0, road: new Map(), roadList: [], rim: [], decor: [], usedCards: new Set(), endless: false, anims: [], seed: 0,
   };
 }
 
@@ -725,14 +735,14 @@ function kill(e, src) {
   e.alive = false; G.kills++; if (src) src.kills = (src.kills || 0) + 1;
   const rw = e.d.reward + G.mods.bounty; addCr(rw, false);
   boom(e.pos, e.d.boss ? 2.2 : 0.65 + e.d.scale * 0.7, !!e.d.boss);
-  floatText(e.pos, '+' + rw); sfx('coin');
+  floatText(e.pos, '+' + rw); sfx('coin'); if (e.d.boss) vib(80);
   scene.remove(e.grp); e.mat.dispose();
 }
 function leak(e) {
   e.alive = false; scene.remove(e.grp); e.mat.dispose();
   G.lives = Math.max(0, G.lives - e.d.dmg);
   const bp = new THREE.Vector3(wx(BASE), 0.8, wz(BASE)); boom(bp, 1.1); fortress.userData.hit = 0.6;
-  floatText(bp, '−' + e.d.dmg, 'red'); sfx('hurt'); shake(0.25); bumpChip('#cHp', true);
+  floatText(bp, '−' + e.d.dmg, 'red'); sfx('hurt'); vib(e.d.dmg > 1 ? 140 : 70); shake(0.25); bumpChip('#cHp', true);
   if (G.lives <= 0) gameOver();
 }
 const _bp = new THREE.Vector3();
@@ -826,6 +836,7 @@ function orbital(i) {
 function useAbility() {
   initAudio();
   if (G.state !== 'wave' && G.state !== 'build') return;
+  if (TUT.on && G.state !== 'wave') { toast('Die Fähigkeit kannst du gleich in der Welle ausprobieren'); sfx('deny'); return; }
   if (G.abilityCd > 0) { toast('Fähigkeit lädt noch …'); sfx('deny'); return; }
   if (G.cmd === 'vega') { G.arming = !G.arming; $('#ability').classList.toggle('arm', G.arming); if (G.arming) { closeSheet(); toast('Tippe auf das Zielfeld'); } return; }
   if (G.cmd === 'brix') {
@@ -934,7 +945,7 @@ function openSheet(i) {
       desc = `Liefert nach jeder Welle ${sammlerYield(t)} Kristalle.`;
     } else {
       const s = tStats(t), blocked = showRange(i, s.range, s.air);
-      desc = d.desc + (lv > 0 ? ` · Auf Plateau Stufe ${lv}: +${plateauBonus(lv)} % Reichweite.` : '') + (blocked ? ' ' + blockedText(d) : '');
+      desc = d.desc + (lv > 0 ? ` · Auf Plateau Stufe ${lv}: +${plateauBonus(lv)} % Reichweite` : '') + (blocked ? '. ' + blockedText(d) : '');
       html += statsHtml(s, t.kills || 0, 'Abschüsse');
     }
     html += '<div class="opts">';
@@ -1022,7 +1033,7 @@ function confirmPlace() {
   const t = { type, level: 1, i, cd: 0.3, yaw: Math.PI, kills: 0, invested: d.cost, fresh: G.state === 'build' ? d.cost : 0, recoil: 0, mat: MAT.tower.clone() };
   t.mat.emissive = new THREE.Color(0.2, 0.5, 1); t.mat.emissiveIntensity = 0;
   c.tower = t; G.towers.push(t); addCr(-d.cost); buildTowerVisual(t);
-  dust(new THREE.Vector3(wx(i), topY(i), wz(i)), 16); sfx('build');
+  dust(new THREE.Vector3(wx(i), topY(i), wz(i)), 16); sfx('build'); vib(15);
   if (c.type === 'g') terrainChanged(); else rebuildPicks();
   openSheet(i); updateHud();
 }
@@ -1034,7 +1045,7 @@ function setLevel(i, lv) {
 }
 sheet.addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-act]'); if (!b || b.disabled) return; initAudio();
-  const a = b.dataset.act, i = G.sel; if (a === 'close') { closeSheet(); return; }
+  const a = b.dataset.act, i = G.sel; if (!tutActOk(a)) return; if (a === 'close') { closeSheet(); return; }
   if (a === 'pok') { confirmPlace(); return; }
   if (a === 'pcancel') { const k = G.place ? G.place.i : i; cancelPlace(); sfx('ui'); if (k >= 0) openSheet(k); return; }
   if (i < 0) return; const c = cells[i], cost = G.mods.plateauCost;
@@ -1048,19 +1059,19 @@ sheet.addEventListener('click', (ev) => {
     if (G.crystals < cost) { deny('Zu wenig Kristalle'); return; }
     if (lv === 0 && !canBlock(i)) { deny('Das würde den Weg blockieren'); return; }
     setLevel(i, lv + 1); c.paid++; G.charges--; addCr(-cost);
-    dust(new THREE.Vector3(wx(i), HL[lv], wz(i)), 22, 1.2); sfx('raise'); shake(0.05); terrainChanged(); openSheet(i);
+    dust(new THREE.Vector3(wx(i), HL[lv], wz(i)), 22, 1.2); sfx('raise'); vib(20); shake(0.05); terrainChanged(); openSheet(i);
   } else if (a === 'lower') {
     const lv = cellLv(i); if (c.tower || lv <= 0) return;
     if (c.paid > 0) { c.paid--; G.charges++; addCr(cost, false); }
     else { if (G.charges <= 0) { deny('Keine Terraform-Ladung mehr'); return; } G.charges--; }
     setLevel(i, lv - 1);
-    dust(new THREE.Vector3(wx(i), HL[lv], wz(i)), 18, 1.1); sfx('raise'); terrainChanged(); openSheet(i);
+    dust(new THREE.Vector3(wx(i), HL[lv], wz(i)), 18, 1.1); sfx('raise'); vib(20); terrainChanged(); openSheet(i);
   } else if (a === 'upgrade') {
     const t = c.tower; if (!t || t.level >= 3) return; const uc = upCost(t);
     if (G.crystals < uc) { deny('Zu wenig Kristalle'); return; }
     addCr(-uc); t.invested += uc; if (G.state === 'build') t.fresh = (t.fresh || 0) + uc;
     t.level++; buildTowerVisual(t); rebuildPicks();
-    sparks(t.g.position.clone().setY(topY(i) + 0.8), 18, 1.4, 2.4, 4, 2, 0.16, 0.6); ring(t.g.position, 0.2, 1, 0.4, '#4aa3ff'); sfx('up'); openSheet(i);
+    sparks(t.g.position.clone().setY(topY(i) + 0.8), 18, 1.4, 2.4, 4, 2, 0.16, 0.6); ring(t.g.position, 0.2, 1, 0.4, '#4aa3ff'); sfx('up'); vib(15); openSheet(i);
   } else if (a === 'sell') {
     const t = c.tower; if (!t) return; const back = sellValue(t);
     scene.remove(t.g); t.mat.dispose(); c.tower = null; G.towers.splice(G.towers.indexOf(t), 1); addCr(back);
@@ -1096,6 +1107,7 @@ function tap(x, y) {
   if (G.paused || !(G.state === 'build' || G.state === 'wave')) return;
   const i = pick(x, y);
   if (G.arming) { if (i >= 0) orbital(i); return; }
+  if (!tutTapOk(i)) return;
   if (G.place) { if (i >= 0 && i !== G.place.i) { sfx('ui'); movePlace(i); } return; }
   if (i < 0 || i === G.sel) { closeSheet(); return; }
   sfx('ui'); openSheet(i);
@@ -1126,14 +1138,14 @@ function hudFrame() {
   ab.style.setProperty('--p', String(1 - Math.max(0, G.abilityCd) / cd));
   ab.classList.toggle('cool', G.abilityCd > 0);
 }
-$('#waveBtn').addEventListener('click', () => { if (G.state === 'build') startWave(); });
+$('#waveBtn').addEventListener('click', () => { if (G.state === 'build' && tutWaveOk()) startWave(); });
 $('#ability').addEventListener('click', useAbility);
 $('#bSpeed').addEventListener('click', () => { G.speed = G.speed >= 3 ? 1 : G.speed + 1; $('#bSpeed b').textContent = G.speed + '×'; $('#bSpeed').classList.toggle('on', G.speed > 1); sfx('ui'); });
 $('#bPause').addEventListener('click', () => { if (G.state === 'build' || G.state === 'wave') pauseMenu(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'wave' && !G.paused) pauseMenu(); });
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { if (G.arming) { G.arming = false; $('#ability').classList.remove('arm'); } else if (G.place) { const k = G.place.i; cancelPlace(); openSheet(k); } else closeSheet(); }
-  if (e.key === ' ' && G.state === 'build' && !$('#modal').classList.contains('open')) { e.preventDefault(); startWave(); }
+  if (e.key === ' ' && G.state === 'build' && !$('#modal').classList.contains('open')) { e.preventDefault(); if (tutWaveOk()) startWave(); }
 });
 
 // ---------------------------------------------------------------- Menüs
@@ -1151,7 +1163,8 @@ function startMenu() {
   let pickCmd = store.get('cmd', 'vega'); if (!CMDRS[pickCmd]) pickCmd = 'vega';
   let diff = store.get('diff', 'normal'); if (!DIFF[diff]) diff = 'normal';
   const best = store.get('best', 0);
-  openModal(`<h1>Dünenwacht</h1>
+  tutHide();
+  openModal(`<button class="ib gear" id="gear" aria-label="Einstellungen">${GEAR_SVG}</button><h1>Dünenwacht</h1>
   <p>Halte die Wüstenfestung gegen 20 Wellen fliegender Eindringlinge. Forme das Gelände, baue Türme und wähle nach jeder Welle eine Verbesserung.</p>
   <div class="help"><div><b>Bauen</b>Tippe auf ein Feld und wähle einen Turm. Die Vorschau zeigt die Reichweite, gebaut wird erst mit dem Haken. Türme dürfen nicht auf den Weg der Gegner. Bis zum Wellenstart gibt es beim Verkauf alles zurück.</div><div><b>Plateaus</b>Leiten die Gegner um. Bis zu 3 Stufen, je Stufe eine Terraform-Ladung. Je höher, desto weiter schießen Türme darauf. Höhere Plateaus verdecken die Sicht.</div><div><b>Steuerung</b>Ein Finger verschiebt, zwei Finger zoomen und drehen.</div></div>
   <h2>Wähle deinen Kommandanten</h2>
@@ -1160,27 +1173,48 @@ function startMenu() {
   <div class="row" style="margin-bottom:16px"><span class="small" style="margin:0;min-width:96px">Grafik</span>${qualSeg()}</div>
   <div class="row"><button class="big" id="go">Einsatz starten</button></div>
   <p class="small">${best ? `Bester Einsatz: Welle ${best}. ` : ''}© 2026 Krigu87 · 3D-Modelle: Kenney.nl (CC0) · gebaut mit Three.js</p>`);
-  modal.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => { pickCmd = b.dataset.c; modal.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('sel', x === b)); sfx('ui'); }));
+  modal.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => { pickCmd = b.dataset.c; store.set('cmd', pickCmd); modal.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('sel', x === b)); sfx('ui'); }));
   bindQual();
-  modal.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => { diff = b.dataset.d; modal.querySelectorAll('[data-d]').forEach((x) => x.classList.toggle('on', x === b)); sfx('ui'); }));
-  $('#go').addEventListener('click', () => { initAudio(); store.set('cmd', pickCmd); store.set('diff', diff); newGame(pickCmd, diff); sfx('horn'); });
+  modal.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => { diff = b.dataset.d; store.set('diff', diff); modal.querySelectorAll('[data-d]').forEach((x) => x.classList.toggle('on', x === b)); sfx('ui'); }));
+  $('#go').addEventListener('click', () => { initAudio(); store.set('cmd', pickCmd); store.set('diff', diff); if (store.get('tutDone', false)) { newGame(pickCmd, diff); sfx('horn'); } else tutStart(pickCmd, diff); });
+  $('#gear').addEventListener('click', () => { initAudio(); sfx('ui'); settingsMenu('start'); });
 }
 function pauseMenu() {
   G.paused = true; closeSheet();
   openModal(`<h2>Pause</h2><p>Welle ${G.wave} · ${G.kills} Abschüsse · ${G.towers.length} Türme</p>
-  <div class="row" style="margin-bottom:14px"><span class="small" style="margin:0">Grafik</span>${qualSeg()}<button class="ghost" id="snd">Ton: ${SND.on ? 'an' : 'aus'}</button></div>
+  <div class="row" style="margin-bottom:14px"><span class="small" style="margin:0">Grafik</span>${qualSeg()}<button class="ghost" id="pSet">Einstellungen</button></div>
   <div class="row"><button class="big" id="resume">Weiter</button><button class="ghost" id="restart">Neuer Einsatz</button></div>`);
   bindQual();
-  $('#snd').addEventListener('click', (ev) => { initAudio(); SND.on = !SND.on; store.set('snd', SND.on); ev.currentTarget.textContent = 'Ton: ' + (SND.on ? 'an' : 'aus'); sfx('ui'); });
+  $('#pSet').addEventListener('click', () => { initAudio(); sfx('ui'); settingsMenu('pause'); });
   $('#resume').addEventListener('click', () => { G.paused = false; closeModal(); });
   $('#restart').addEventListener('click', () => { clearWorld(); startMenu(); });
+}
+// Einstellungen (Zahnrad): Musik und Geräusche getrennt, Vibration nur wo möglich, Tutorial nochmal
+function settingsMenu(from) {
+  const pct = (v) => Math.round(v * 100);
+  const tg = (id, on) => `<button class="tg${on ? ' on' : ''}" id="${id}" aria-pressed="${on}">${on ? 'An' : 'Aus'}</button>`;
+  openModal(`<h2>Einstellungen</h2><div class="set">
+  <div class="srow"><b>Musik</b>${tg('sMus', SET.musOn)}<input type="range" min="0" max="100" step="5" value="${pct(SET.musVol)}" id="sMusV" aria-label="Lautstärke Musik"></div>
+  <p class="small shint">Noch keine Lieder eingebaut.</p>
+  <div class="srow"><b>Geräusche</b>${tg('sSnd', SND.on)}<input type="range" min="0" max="100" step="5" value="${pct(SND.vol)}" id="sSndV" aria-label="Lautstärke Geräusche"></div>
+  ${canVib ? `<div class="srow"><b>Vibration</b>${tg('sVib', SET.vib)}</div>` : ''}
+  ${from === 'start' ? '<div class="srow"><b>Tutorial</b><button class="ghost" id="sTut">Nochmal spielen</button></div>' : ''}
+  </div><div class="row"><button class="big" id="sBack">Zurück</button></div>`);
+  const flip = (id, get, set) => $(id).addEventListener('click', (ev) => { const v = !get(); set(v); const b = ev.currentTarget; b.classList.toggle('on', v); b.textContent = v ? 'An' : 'Aus'; b.setAttribute('aria-pressed', v); sfx('ui'); });
+  flip('#sMus', () => SET.musOn, (v) => { SET.musOn = v; store.set('musOn', v); });
+  flip('#sSnd', () => SND.on, (v) => { SND.on = v; store.set('snd', v); });
+  if (canVib) flip('#sVib', () => SET.vib, (v) => { SET.vib = v; store.set('vib', v); vib(30); });
+  $('#sMusV').addEventListener('input', (ev) => { SET.musVol = ev.target.value / 100; store.set('musVol', SET.musVol); });
+  $('#sSndV').addEventListener('input', (ev) => { SND.vol = ev.target.value / 100; store.set('sndVol', SND.vol); if (SND.out) SND.out.gain.value = 0.3 * SND.vol; sfx('ui'); });
+  if (from === 'start') $('#sTut').addEventListener('click', () => { initAudio(); tutStart(store.get('cmd', 'vega'), store.get('diff', 'normal')); });
+  $('#sBack').addEventListener('click', () => { sfx('ui'); if (from === 'pause') pauseMenu(); else startMenu(); });
 }
 function showCards() {
   if (G.state !== 'build') return;
   G.state = 'cards'; closeSheet();
   const pool = CARDS.filter((c) => !(c.once && G.usedCards.has(c.id)));
   const hand = []; while (hand.length < 3 && pool.length) hand.push(pool.splice((Math.random() * pool.length) | 0, 1)[0]);
-  openModal(`<h2>Welle ${G.wave} gehalten</h2><p>Wähle eine Verbesserung für den Rest des Einsatzes.</p>
+  openModal(`<h2>Welle ${G.wave} gehalten</h2><p>${G.tut ? 'Nach jeder Welle wählst du <b>1 von 3 Karten</b>. Die Verbesserung gilt für den ganzen Einsatz.' : 'Wähle eine Verbesserung für den Rest des Einsatzes.'}</p>
   <div class="cards">${hand.map((c) => `<button class="card" data-id="${c.id}"><span class="tag ${c.tc || ''}">${c.tag}</span><b>${c.t}</b><span>${c.d}</span></button>`).join('')}</div>`);
   modal.querySelectorAll('[data-id]').forEach((b) => b.addEventListener('click', () => {
     const c = CARDS.find((x) => x.id === b.dataset.id); c.f(G.mods); G.usedCards.add(c.id); sfx('up');
@@ -1191,7 +1225,7 @@ function endStats() { return `<div class="statline"><div><b>${G.wave}</b><span>W
 function gameOver() {
   if (G.state === 'over') return;
   G.state = 'over'; const best = Math.max(store.get('best', 0), G.wave - 1); store.set('best', best); closeSheet();
-  shake(0.6); boom(new THREE.Vector3(wx(BASE), 1, wz(BASE)), 2.5, true);
+  shake(0.6); boom(new THREE.Vector3(wx(BASE), 1, wz(BASE)), 2.5, true); vib([120, 60, 240]);
   setTimeout(() => {
     openModal(`<h2>Die Festung ist gefallen</h2><p>Du hast ${G.wave - 1} Wellen gehalten. Jeder Einsatz erzeugt eine neue Karte.</p>${endStats()}<div class="row"><button class="big" id="again">Neuer Einsatz</button></div>`);
     $('#again').addEventListener('click', () => { clearWorld(); startMenu(); });
@@ -1205,6 +1239,115 @@ function victory() {
   $('#again').addEventListener('click', () => { clearWorld(); startMenu(); });
 }
 
+// ---------------------------------------------------------------- Tutorial (erstes Spiel, feste Übungskarte)
+// Kurze Führung durch alle Grundregeln. Jederzeit überspringbar, über die Einstellungen wiederholbar.
+const cxz = (x, z) => z * W + x;
+const TA = cxz(5, 6), TB = cxz(4, 8), TC = cxz(6, 6), TK = cxz(2, 6), TR = cxz(3, 4), TW = cxz(4, 4);
+function tutMap() {
+  genMap(777); // Ränder und Deko wie gewohnt, das Spielfeld selbst ist fest
+  for (const c of cells) if (c.type !== 's' && c.type !== 'b') { c.type = 'g'; c.lv = 0; c.h = 1; c.paid = 0; }
+  const set = (x, z, t) => { const c = cells[cxz(x, z)]; c.type = t; if (t === 'p') { c.lv = 1; c.h = PSC; } };
+  for (const [x, z] of [[3, 4], [7, 3], [1, 8], [7, 12], [2, 2]]) set(x, z, 'r');
+  for (const [x, z] of [[2, 6], [7, 9]]) set(x, z, 'c');
+  for (const [x, z] of [[6, 6], [2, 11], [2, 12]]) set(x, z, 'p');
+}
+const sheetOn = (i) => G.sel === i && sheet.classList.contains('open');
+const TUT_STEPS = [
+  { view: () => ({ t: 'Willkommen! Die Ufos kommen aus dem <b>Portal</b> oben und folgen dem leuchtenden Weg zu deiner <b>Festung</b> unten. Jedes Ufo, das ankommt, kostet Leben.', mk: [SPAWN, BASE], next: true, mid: true }) },
+  { view: () => ({ t: 'Oben siehst du deine <b>Kristalle</b> (dein Geld), die <b>Leben</b> der Festung, die <b>Terraform-Ladungen</b> für Plateaus und die <b>Welle</b>.', hl: '.chips .chip', next: true }) },
+  {
+    tap: [TA], act: ['build:speer', 'pok'], done: () => !!cells[TA].tower,
+    view: () => G.place && G.place.i === TA ? { t: 'Der Kreis zeigt die <b>Reichweite</b>. Das Rot erklären wir gleich. Tippe auf <b>✓ Bauen</b>.', hl: '[data-act="pok"]' }
+      : sheetOn(TA) ? { t: 'Wähle den <b>Speerwerfer</b>. Er trifft Bodengegner und Flieger.', hl: '[data-act="build:speer"]' }
+        : { t: 'Bau deinen ersten Turm: Tippe auf das blinkende Feld neben dem Weg.', mk: [TA] },
+  },
+  { enter: () => closeSheet(), view: () => ({ t: 'Wichtig: Auf den <b>Weg</b> darf kein Turm. Auf <b>Felsen</b> und <b>Kristalladern</b> auch nicht.', mk: [TW, TR, TK], next: true }) },
+  {
+    tap: [TB], act: ['raise'], done: () => cells[TB].type === 'p',
+    view: () => sheetOn(TB) ? { t: 'Tippe auf <b>Plateau errichten</b>. Das kostet 1 Terraform-Ladung und 10 Kristalle.', hl: '[data-act="raise"]' }
+      : { t: 'Den Weg änderst du mit <b>Plateaus</b>. Tippe auf das blinkende Feld auf dem Weg.', mk: [TB] },
+  },
+  { enter: () => closeSheet(), view: () => ({ t: 'Siehst du? Die Ufos nehmen jetzt einen <b>Umweg</b>. Ein längerer Weg gibt deinen Türmen mehr Zeit. Ganz versperren lässt sich der Weg aber nie.', next: true }) },
+  {
+    tap: [TB], act: ['raise'], done: () => cellLv(TB) >= 2,
+    view: () => sheetOn(TB) ? { t: 'Tippe auf <b>Erhöhen auf Stufe 2</b>. Bis Stufe 3 ist möglich.', hl: '[data-act="raise"]' }
+      : { t: 'Plateaus kann man erhöhen. Tippe nochmal auf dein Plateau.', mk: [TB] },
+  },
+  { view: () => ({ t: 'Türme auf Plateaus schießen <b>weiter</b>: Stufe 1 +30 %, Stufe 2 +45 %, Stufe 3 +60 %. Aber höhere Plateaus <b>verdecken</b> tiefer stehenden Türmen die Sicht.', next: true }) },
+  {
+    tap: [TA],
+    view: () => sheetOn(TA) ? { t: '<b>Rot</b> im Kreis heißt: Dort sieht dein Turm keine Bodengegner, weil das Plateau daneben im Weg ist. Flieger trifft er trotzdem.', next: true }
+      : { t: 'Tippe auf deinen Turm.', mk: [TA] },
+  },
+  {
+    tap: [TC], act: ['lower'], done: () => cells[TC].type === 'g',
+    view: () => sheetOn(TC) ? { t: 'Tippe auf <b>Absenken</b>. Natürliche Plateaus kosten dafür 1 Ladung, selbst gebaute geben Ladung und Kristalle zurück.', hl: '[data-act="lower"]' }
+      : { t: 'Plateaus kann man auch <b>absenken</b>. Tippe auf das blinkende Plateau neben deinem Turm.', mk: [TC] },
+  },
+  { enter: () => openSheet(TA), view: () => ({ t: 'Rechts hat dein Turm jetzt wieder freie Sicht.', next: true }) },
+  { enter: () => closeSheet(), view: () => ({ t: 'Kristalle gibt es für Abschüsse und nach jeder Welle. Auf <b>Kristalladern</b> baust du einen <b>Sammler</b>: Er bringt nach jeder Welle extra Kristalle.', mk: [TK, cxz(7, 9)], next: true }) },
+  { enter: () => openSheet(TA), view: () => ({ t: 'Tippe auf einen Turm, um ihn <b>auszubauen</b> oder zu <b>verkaufen</b>. Vor dem Wellenstart gibt es beim Verkauf alles zurück, danach 70 %.', hl: '[data-act="upgrade"],[data-act="sell"]', next: true }) },
+  { enter: () => closeSheet(), view: () => ({ t: 'Unten links ist die <b>Fähigkeit</b> deines Kommandanten. Oben rechts stellst du das <b>Tempo</b> um und kommst zu <b>Pause</b> und Einstellungen.', hl: '#ability,#bSpeed,#bPause', next: true }) },
+  { wave: true, done: () => G.state !== 'build', view: () => ({ t: 'Bereit? Tippe auf <b>Welle starten</b>.', hl: '#waveBtn' }) },
+  { done: () => G.state === 'cards', view: () => ({ t: 'Dein Turm schießt von selbst. Schau zu!' }) },
+  { done: () => G.state === 'build', view: () => ({ hide: true, hl: '#modal .card' }) },
+  { view: () => ({ t: 'Geschafft! Es gibt 20 Wellen, alle 5 Wellen kommt ein Mutterschiff. Ein Finger verschiebt die Karte, zwei Finger zoomen und drehen.', next: true, btn: 'Los geht’s' }) },
+];
+const TUT = { on: false, k: 0, cmd: 'vega', diff: 'normal', v: {}, key: '', mk: [], hl: [], mat: null };
+function tutStart(cmd, diff) {
+  newGame(cmd, diff, true);
+  Object.assign(TUT, { on: true, cmd, diff }); $('#toast').classList.remove('show'); toastT = 0;
+  document.body.classList.add('tut'); $('#tut').hidden = false; tutGo(0); sfx('horn');
+}
+function tutGo(k) {
+  if (k >= TUT_STEPS.length) { tutFinish(); return; }
+  TUT.k = k; TUT.key = ''; const s = TUT_STEPS[k]; if (s.enter) s.enter(); tutTick(0);
+}
+function tutFinish() { store.set('tutDone', true); const { cmd, diff } = TUT; tutHide(); newGame(cmd, diff); sfx('horn'); }
+function tutHide() {
+  TUT.on = false; document.body.classList.remove('tut'); const el = $('#tut'); if (el) el.hidden = true;
+  for (const m of TUT.mk) m.visible = false; for (const e of TUT.hl) e.classList.remove('thl'); TUT.hl = [];
+}
+function tutMarker() {
+  if (!TUT.mat) TUT.mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.1, 0.45), transparent: true, opacity: 0.9, depthWrite: false });
+  const g = new THREE.Group(), f = mesh('selection-a', TUT.mat), a = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.5, 4).rotateX(Math.PI), TUT.mat);
+  f.castShadow = a.castShadow = false; f.receiveShadow = false; f.renderOrder = a.renderOrder = 5;
+  g.add(f, a); g.userData.a = a; g.userData.f = f; scene.add(g); return g;
+}
+function tutTick(time) {
+  const s = TUT_STEPS[TUT.k];
+  if (s.done && s.done()) { tutGo(TUT.k + 1); return; }
+  const v = TUT.v = s.view(), el = $('#tut');
+  const key = TUT.k + '|' + (v.t || '') + '|' + !!v.next + '|' + !!v.hide;
+  if (key !== TUT.key) {
+    TUT.key = key; el.classList.toggle('off', !!v.hide); el.classList.toggle('mid', !!v.mid);
+    $('#tutT').innerHTML = v.t || ''; $('#tutN').textContent = `Schritt ${TUT.k + 1} von ${TUT_STEPS.length}`;
+    const nb = $('#tutNext'); nb.hidden = !v.next; nb.textContent = v.btn || 'Weiter';
+    requestAnimationFrame(() => document.documentElement.style.setProperty('--tutB', Math.round(el.getBoundingClientRect().bottom + 8) + 'px'));
+  }
+  // blinkende Felder
+  const mk = v.mk || [];
+  while (TUT.mk.length < mk.length) TUT.mk.push(tutMarker());
+  TUT.mk.forEach((m, k) => {
+    const i = mk[k]; m.visible = i !== undefined; if (!m.visible) return;
+    const ay = i === BASE ? 3.1 : i === SPAWN ? 2.2 : cells[i].tower ? 1.9 : 0.95;
+    m.position.set(wx(i), topY(i) + 0.02, wz(i)); m.userData.f.scale.setScalar(1 + Math.sin(time * 6) * 0.07);
+    m.userData.a.position.y = ay + Math.sin(time * 4) * 0.12;
+  });
+  if (TUT.mat) TUT.mat.opacity = 0.55 + Math.abs(Math.sin(time * 3)) * 0.4;
+  // leuchtende Knöpfe (das Bottom-Sheet wird oft neu gezeichnet, deshalb jedes Bild prüfen)
+  const now = v.hl ? [...document.querySelectorAll(v.hl)] : [];
+  for (const e of TUT.hl) if (!now.includes(e)) e.classList.remove('thl');
+  for (const e of now) if (!e.classList.contains('thl')) e.classList.add('thl');
+  TUT.hl = now;
+}
+function tutNudge() { toast(TUT.v.next ? 'Tippe auf «Weiter»' : TUT.v.mk ? 'Tippe auf das blinkende Feld' : 'Folge dem Hinweis oben'); sfx('deny'); }
+const tutTapOk = (i) => { if (!TUT.on) return true; const s = TUT_STEPS[TUT.k]; if (s.tap && s.tap.includes(i)) return true; tutNudge(); return false; };
+const tutActOk = (a) => { if (!TUT.on || a === 'close' || a === 'pcancel') return true; const s = TUT_STEPS[TUT.k]; if (s.act && s.act.includes(a)) return true; tutNudge(); return false; };
+const tutWaveOk = () => { if (!TUT.on || TUT_STEPS[TUT.k].wave) return true; tutNudge(); return false; };
+$('#tutNext').addEventListener('click', () => { initAudio(); sfx('ui'); if (TUT.k === TUT_STEPS.length - 1) tutFinish(); else tutGo(TUT.k + 1); });
+$('#tutSkip').addEventListener('click', () => { initAudio(); tutFinish(); });
+
 // ---------------------------------------------------------------- Spielstart
 function clearWorld() {
   for (const e of G.enemies || []) { scene.remove(e.grp); e.mat.dispose(); }
@@ -1212,14 +1355,14 @@ function clearWorld() {
   for (const s of G.shots || []) scene.remove(s.m);
   closeSheet();
 }
-function newGame(cmd, diff) {
+function newGame(cmd, diff, tut = false) {
   clearWorld();
-  Object.assign(G, freshState(cmd, diff));
-  G.seed = (Math.random() * 1e9) | 0; genMap(G.seed);
+  Object.assign(G, freshState(cmd, diff)); G.tut = tut;
+  if (tut) tutMap(); else { G.seed = (Math.random() * 1e9) | 0; genMap(G.seed); }
   G.dist = bfs(); computeRoad(); rebuildTerrain(); rebuildPicks(); updateMaxLv(); terrainVer++; buildLandmarks();
   const c = CMDRS[cmd]; $('#ability .em').textContent = c.em; $('#ability .em').style.background = c.col; $('#ability small').textContent = c.ab;
   closeModal(); updateHud(); fitCamera();
-  toast('Tippe auf ein Feld, um zu bauen', 2.6);
+  if (!tut) toast('Tippe auf ein Feld, um zu bauen', 2.6);
 }
 function fitCamera() {
   const aspect = innerWidth / innerHeight, polar = aspect < 0.8 ? 0.62 : 0.74;
@@ -1343,6 +1486,7 @@ function frame(now) {
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('#toast').classList.remove('show'); }
   hudT -= dt; if (hudT <= 0 && G.state === 'wave') { hudT = 0.25; updateHud(); }
   if (G.cmd) hudFrame();
+  if (TUT.on) tutTick(time);
   render();
   // automatische Grafikanpassung bei Ruckeln
   fpsN++; fpsT += dt;
@@ -1371,4 +1515,4 @@ function frame(now) {
     console.error(err); $('#loading').classList.add('err'); $('#ldTxt').textContent = 'Laden fehlgeschlagen: ' + (err && err.message ? err.message : err);
   }
 })();
-window.__dw = { update, waveDone, showCards, G, startWave, spawnEnemy, openSheet, cells: () => cells, TOWERS, useAbility, orbital, canBlock, camera, controls, scene, render, startPlace, movePlace, confirmPlace, cancelPlace, losClear, tStats, sellValue, findTarget, terrainChanged, tap, pick };
+window.__dw = { update, waveDone, showCards, G, startWave, spawnEnemy, openSheet, cells: () => cells, TOWERS, useAbility, orbital, canBlock, camera, controls, scene, render, startPlace, movePlace, confirmPlace, cancelPlace, losClear, tStats, sellValue, findTarget, terrainChanged, tap, pick, TUT, tutStart, tutGo, settingsMenu, cxz };

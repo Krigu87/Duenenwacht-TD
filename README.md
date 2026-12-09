@@ -28,6 +28,8 @@ Dann `http://localhost:8000` aufrufen. Ein Doppelklick auf `index.html` funktion
 
 ## Spielregeln in Kürze
 
+- **Tutorial:** Beim ersten Einsatz führt ein kurzes Tutorial auf einer festen Übungskarte durch alle Grundregeln. Es lässt sich jederzeit überspringen und über das Zahnrad im Startmenü wiederholen.
+- **Einstellungen:** Zahnrad im Startmenü oder «Einstellungen» in der Pause. Musik und Geräusche getrennt mit Lautstärke, dazu Vibration (nur auf Android, iPhone-Web-Apps können nicht vibrieren).
 - **Bauen:** Feld antippen und einen Turm wählen. Zuerst erscheint eine Vorschau mit der Reichweite, die man durch Antippen anderer Felder verschieben kann. Gebaut wird erst mit dem Haken.
 - **Verkaufen:** Bis zum Start der nächsten Welle gibt es alles zurück, was man in dieser Bauphase in einen Turm gesteckt hat. Danach gibt es 70 %.
 - **Weg der Gegner:** Bodengegner nehmen den kürzesten Weg zur Festung. Türme dürfen nicht auf diesen Weg gebaut werden. Umleiten kann man ihn nur mit Plateaus, ganz versperren lässt er sich nie.

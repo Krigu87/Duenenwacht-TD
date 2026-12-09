@@ -47,6 +47,8 @@ python3 -m http.server 8000
   - Türme: `towerModel()`, `tStats()`, `findTarget()` (mit Sichtlinie), `fire()`
   - Gegner: `spawnEnemy()`, `updateEnemy()`, `hurt()`, `kill()`, `leak()`
   - Wellen: `startWave()`, `waveDone()`, `showCards()`
+  - Einstellungen: `settingsMenu()` (Musik `SET.musOn`/`SET.musVol`, Geräusche `SND.on`/`SND.vol`, Vibration `SET.vib` über `vib()`, nur wenn `canVib`)
+  - Tutorial: `tutMap()` (feste Übungskarte), `TUT_STEPS` (Schritte mit Text, blinkenden Feldern `mk`, leuchtenden Knöpfen `hl`, erlaubten Feldern `tap` und Aktionen `act`), `tutStart()`, `tutTick()` (läuft jedes Bild), `tutFinish()`. `G.tut` markiert den Übungseinsatz (Übungswelle mit 4 Spähern). Gespeichert wird nur `dw_tutDone`.
   - Bedienung: `openSheet()`, Bauvorschau `startPlace()` / `movePlace()` / `renderPlace()` / `confirmPlace()` / `cancelPlace()`, Reichweitenanzeige `showRange()`, `sellValue()`, der Klick-Handler (build, pok, pcancel, raise, lower, upgrade, sell), HUD, Menüs
   - Hauptschleife: `frame()` und `update()`
 - `lib/`: Three.js r170 (MIT-Lizenz) und die benötigten Zusatzmodule
@@ -73,14 +75,16 @@ python3 -m http.server 8000
 - Lebenspunkte der Gegner wachsen mit `hpMul(n) = 1 + 0.22·(n−1) + 0.017·(n−1)²`, dazu die Schwierigkeit Leicht, Normal oder Schwer.
 - 20 Wellen, danach Endlosmodus. Nach jeder Welle wählt man 1 von 3 Verbesserungskarten.
 - Kommandanten: Vega (Orbitalschlag), Brix (Überladung), Nox (Frostwelle), jeweils mit einem passiven Bonus.
+- Tutorial: Beim ersten «Einsatz starten» kommt ein Tutorial auf einer festen Übungskarte (18 kurze Schritte, rund 2 Minuten). Während des Tutorials ist nur der gerade erklärte Schritt erlaubt. «Überspringen» oder «Los geht’s» startet direkt den richtigen Einsatz. Wiederholen über das Zahnrad im Startmenü.
+- Einstellungen: Zahnrad im Startmenü, «Einstellungen» im Pausenmenü. Die Grafik-Auswahl steht weiterhin im Start- und Pausenmenü (Krigu hat noch nicht entschieden, ob sie bleibt).
 
 ## Offene Wünsche von Krigu (noch NICHT umsetzen, Krigu entscheidet)
 
 - Festung eventuell mit Lebenspunkten (HP) statt 20 Leben. Noch nicht entschieden.
 - Reichweite eventuell als leuchtende oder umrandete Felder statt als Kreis anzeigen. Geschmackssache, vorerst bleibt der Kreis.
-- Einstellungsmenü: Musik und Soundeffekte getrennt (an/aus, Lautstärke), eventuell Vibration. Grafikeinstellung hält Krigu für unnötig (die automatische Grafikreduktion bleibt). Noch nicht freigegeben.
-- Hintergrundmusik: Krigu überlegt, eigene Lieder mit Suno zu machen und hochzuladen. Rechte vorher prüfen (Gratis-Plan nur private, nicht-kommerzielle Nutzung).
-- Tutorial statt Spielanleitung: beim ersten Spiel Schritt für Schritt (Turm bauen, Plateau bauen, Weg umleiten), mit blinkenden oder umkreisten Zielen, überspringbar. Noch nicht freigegeben.
+- Hintergrundmusik: Krigu macht eigene Lieder mit Suno (er hat ein bezahltes Abo) und lädt sie hoch. Mehrere Lieder, damit nicht immer dasselbe läuft; Stil eher Retro-Spielmusik, kein Elektro. Der Musikschalter in den Einstellungen ist schon da, der Abspieler kommt mit den Liedern.
+- App-Bilder: Krigu macht ein App-Symbol und ein Startbild (Hochformat) mit Gemini. Daraus die Symbolgrößen erzeugen; das Startbild für den Ladebildschirm und das iPhone-Startbild verwenden.
+- Grafik-Auswahl im Start- und Pausenmenü: Krigu hielt eine Grafikeinstellung für unnötig; ob die bestehende Auswahl bleibt, ist offen.
 - Verschiedene Level oder Kartentypen. Bisher erzeugt jeder Einsatz eine zufällige Karte.
 - Graben unter Sandniveau ist ausdrücklich nicht gewünscht.
 - Weitere Änderungen an den Spielregeln folgen.
