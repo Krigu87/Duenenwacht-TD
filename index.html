@@ -13,6 +13,20 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Dünenwacht">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preload" as="image" href="startbild.jpg">
+<!-- iPhone-Startbilder (erzeugt von tools/make_images.py) -->
+<link rel="apple-touch-startup-image" media="screen and (device-width:440px) and (device-height:956px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="splash/1320x2868.jpg">
+<link rel="apple-touch-startup-image" media="screen and (device-width:402px) and (device-height:874px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="splash/1206x2622.jpg">
+<link rel="apple-touch-startup-image" media="screen and (device-width:420px) and (device-height:912px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="splash/1260x2736.jpg">
+<link rel="apple-touch-startup-image" media="screen and (device-width:430px) and (device-height:932px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="splash/1290x2796.jpg">
+<link rel="apple-touch-startup-image" media="screen and (device-width:393px) and (device-height:852px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="splash/1179x2556.jpg">
+<link rel="apple-touch-startup-image" media="screen and (device-width:428px) and (device-height:926px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="splash/1284x2778.jpg">
+<link rel="apple-touch-startup-image" media="screen and (device-width:390px) and (device-height:844px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="splash/1170x2532.jpg">
+<link rel="apple-touch-startup-image" media="screen and (device-width:375px) and (device-height:812px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="splash/1125x2436.jpg">
+<link rel="apple-touch-startup-image" media="screen and (device-width:414px) and (device-height:896px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="splash/1242x2688.jpg">
+<link rel="apple-touch-startup-image" media="screen and (device-width:414px) and (device-height:896px) and (-webkit-device-pixel-ratio:2) and (orientation:portrait)" href="splash/828x1792.jpg">
+<link rel="apple-touch-startup-image" media="screen and (device-width:375px) and (device-height:667px) and (-webkit-device-pixel-ratio:2) and (orientation:portrait)" href="splash/750x1334.jpg">
+<link rel="apple-touch-startup-image" media="screen and (device-width:414px) and (device-height:736px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="splash/1242x2208.jpg">
 <style>
 /* Schriften lokal (SIL Open Font License, siehe fonts/), damit die App offline läuft und nichts von Google lädt */
 @font-face{font-family:'Barlow';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/barlow-400-latin.woff2) format('woff2')}
@@ -210,6 +224,10 @@ body.tut #toast{top:var(--tutB,calc(var(--sat) + 64px))}
 .srow{display:grid;grid-template-columns:92px 70px minmax(0,1fr);gap:10px;align-items:center;background:rgba(255,255,255,.04);border-radius:12px;padding:8px 12px}
 .srow b{font:700 15px var(--title)}
 .srow .ghost{grid-column:2/-1;justify-self:start;min-height:42px}
+.srow .seg{grid-column:2/-1;justify-self:start}
+.srow .seg button{padding:0 12px}
+.stack{display:grid;gap:8px;max-width:360px}
+.stack button{width:100%}
 .tg{min-height:40px;border-radius:10px;background:rgba(255,255,255,.08);font:600 14px var(--title);color:var(--mute)}
 .tg.on{background:var(--accent);color:#06203d}
 .srow input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--accent)}
@@ -220,14 +238,16 @@ body.tut #toast{top:var(--tutB,calc(var(--sat) + 64px))}
 <div id="modal" role="dialog" aria-modal="true"></div>
 
 <style>
-#loading{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:radial-gradient(ellipse at 50% 40%,#f6e3c0,#e2bf86);color:#3a2812;transition:opacity .5s}
-#loading h1{margin:0;font:700 clamp(40px,9vw,64px)/1 var(--title);color:#2b4f7a}
-#loading p{margin:0;font-weight:600}
-#loading .bar{max-width:260px;height:8px;background:rgba(58,40,18,.15)}
+#loading{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(var(--sat) + 9vh) 20px calc(var(--sab) + 8vh);background:url(startbild.jpg) center/cover no-repeat,linear-gradient(#8c93a6,#b78157 50%,#d99a5e);color:#3a2812;transition:opacity .5s}
+@media (min-aspect-ratio:4/5){#loading{background-size:contain,cover}}
+#loading h1{margin:0;font:700 clamp(44px,11vw,72px)/1 var(--title);color:#1d3a5f;text-shadow:0 2px 0 rgba(255,240,215,.75),0 0 24px rgba(255,236,205,.7)}
+#loading .lb{display:flex;flex-direction:column;align-items:center;gap:10px;width:100%}
+#loading p{margin:0;font-weight:600;color:#2a1a08;text-shadow:0 1px 0 rgba(255,240,215,.7)}
+#loading .bar{max-width:260px;height:8px;background:rgba(58,40,18,.28)}
 #loading .bar i{background:#2f7fe0}
 #loading.err p{color:#a3202f}
 </style>
-<div id="loading"><h1>Dünenwacht</h1><div class="bar"><i id="ldBar"></i></div><p id="ldTxt">Lade Modelle …</p></div>
+<div id="loading"><h1>Dünenwacht</h1><div class="lb"><div class="bar"><i id="ldBar"></i></div><p id="ldTxt">Lade Modelle …</p></div></div>
 
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/jsm/"}}</script>
 <script type="module" src="game.js"></script>

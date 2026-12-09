@@ -7,7 +7,7 @@ import hashlib
 import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SKIP_DIRS = {'.git', 'tools', '.github', '.claude'}
+SKIP_DIRS = {'.git', 'tools', '.github', '.claude', 'art', 'splash'}  # art: Quellbilder, splash: holt das iPhone selbst
 SKIP_FILES = {'sw.js', '.nojekyll', 'LICENSE', '.gitignore'}
 SKIP_EXT = {'.md', '.txt', '.py'}
 

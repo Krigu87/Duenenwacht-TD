@@ -14,7 +14,7 @@
 ## Ziel und Veröffentlichung
 
 - Ziel ist eine Handy-App (iPhone und Android), umgesetzt wie bei Krigus Budgetkompass als installierbare Web-App: `manifest.webmanifest`, Service Worker `sw.js` (offline spielbar), App-Symbole `icon-*.png`. Der PC läuft über denselben Link mit, eine eigene PC-Version ist nicht geplant.
-- Die App-Symbole sind Platzhalter, aus den Spielmodellen gerendert. Krigu macht später ein eigenes Symbol.
+- App-Bilder: Krigus Quellbilder liegen in `art/` (`symbol-quelle.jpg` quadratisch, `startbild-quelle.jpg` Hochformat 9:16, beide mit Gemini gemacht, laut Krigu vorerst Beispielbilder). `python3 tools/make_images.py` erzeugt daraus `icon-*.png`, `startbild.jpg` (Ladebildschirm) und `splash/*.jpg` (iPhone-Startbilder, die passenden `<link rel="apple-touch-startup-image">` stehen in `index.html`). Neues Bild: Datei in `art/` ersetzen, Skript laufen lassen, danach `make_sw.py`. `art/` und `splash/` stehen nicht im Offline-Speicher.
 - Nach jeder Änderung an Spieldateien `python3 tools/make_sw.py` ausführen. Das schreibt `sw.js` mit der Dateiliste und einer neuen Prüfsumme neu.
 - Schriften liegen lokal in `fonts/` (SIL OFL), damit nichts von Google geladen wird.
 - Online über GitHub Pages: https://krigu87.github.io/Duenenwacht-TD/ (Zweig `main`, Hauptordner; `.nojekyll` schaltet Jekyll ab).
@@ -48,8 +48,9 @@ python3 -m http.server 8000
   - Gegner: `spawnEnemy()`, `updateEnemy()`, `hurt()`, `kill()`, `leak()`
   - Wellen: `startWave()`, `waveDone()`, `showCards()`
   - Einstellungen: `settingsMenu()` (Musik `SET.musOn`/`SET.musVol`, Geräusche `SND.on`/`SND.vol`, Vibration `SET.vib` über `vib()`, nur wenn `canVib`)
-  - Musik: `MUSIC` (Listen `menu`, `build`, `wave` mit Pfaden in `music/`), `musMood()`, `musSync()`. Läuft über WebAudio (Lautstärke auf dem iPhone), startet erst nach dem ersten Antippen. Fehlt eine Liste, laufen die Menü-Lieder weiter. Der Service Worker liefert Musik ohne Netz stückweise (Range) aus dem Speicher.
+  - Musik: `MUSIC` (Listen `menu`, `build`, `wave` mit Pfaden in `music/`; bisher nur `music/menu-1.mp3` von Krigu, Metadaten entfernt), `musMood()`, `musSync()`. Läuft über WebAudio (Lautstärke auf dem iPhone), startet erst nach dem ersten Antippen. Fehlt eine Liste, laufen die Menü-Lieder weiter. Der Service Worker liefert Musik ohne Netz stückweise (Range) aus dem Speicher.
   - Info-Fenster: `TIPS` und `showTip()`, erscheinen beim Antippen der Anzeigen oben.
+  - Zurück-Taste (Android): `armBack()` legt zwei Einträge im Verlauf an (nur nach einem Antippen, sonst überspringt Chrome sie), `handleBack()` schließt der Reihe nach Info-Fenster, Zielwahl, Fenster (Knopf mit `data-back`), Bauvorschau, Baumenü, sonst öffnet es die Pause.
   - Tutorial: `tutMap()` (feste Übungskarte), `TUT_STEPS` (Schritte mit Text, blinkenden Feldern `mk`, leuchtenden Knöpfen `hl`, erlaubten Feldern `tap` und Aktionen `act`), `tutStart()`, `tutTick()` (läuft jedes Bild), `tutFinish()`. `G.tut` markiert den Übungseinsatz (Übungswelle mit 4 Spähern). Gespeichert wird nur `dw_tutDone`.
   - Bedienung: `openSheet()`, Bauvorschau `startPlace()` / `movePlace()` / `renderPlace()` / `confirmPlace()` / `cancelPlace()`, Reichweitenanzeige `showRange()`, `sellValue()`, der Klick-Handler (build, pok, pcancel, raise, lower, upgrade, sell), HUD, Menüs
   - Hauptschleife: `frame()` und `update()`
@@ -78,16 +79,17 @@ python3 -m http.server 8000
 - 20 Wellen, danach Endlosmodus. Nach jeder Welle wählt man 1 von 3 Verbesserungskarten.
 - Kommandanten: Vega (Orbitalschlag), Brix (Überladung), Nox (Frostwelle), jeweils mit einem passiven Bonus.
 - Tutorial: Beim ersten «Einsatz starten» kommt ein Tutorial auf einer festen Übungskarte (20 kurze Schritte, rund 2 Minuten, inklusive Leben der Festung und der Fähigkeit des gewählten Kommandanten, die man in der Übungswelle ausprobiert). Während des Tutorials ist nur der gerade erklärte Schritt erlaubt. «Überspringen» oder «Los geht’s» startet direkt den richtigen Einsatz. Wiederholen über das Zahnrad im Startmenü.
-- Einstellungen: Zahnrad im Startmenü, «Einstellungen» im Pausenmenü. Die Grafik-Auswahl steht weiterhin im Start- und Pausenmenü (Krigu hat noch nicht entschieden, ob sie bleibt).
+- Einstellungen: Zahnrad im Startmenü, «Einstellungen» im Pausenmenü. Die Grafik-Auswahl steht nur noch dort (Krigu: vorerst so lassen, «Niedrig» sieht für ihn fast besser aus als «Hoch»).
+- Pausenmenü: Weiter, Einstellungen, Einsatz beenden (mit Rückfrage durch zweites Antippen).
 
 ## Offene Wünsche von Krigu (noch NICHT umsetzen, Krigu entscheidet)
 
 - Festung eventuell mit Lebenspunkten (HP) statt 20 Leben. Noch nicht entschieden.
 - Reichweite eventuell als leuchtende oder umrandete Felder statt als Kreis anzeigen. Geschmackssache, vorerst bleibt der Kreis.
 - Baumenü kleiner machen (Krigus Wunsch vom 2026-12-09, das Bottom-Sheet verdeckt auf dem Handy fast das ganze Spielfeld). Vorschlag: schmale Leiste über Fähigkeit und Wellenknopf mit allen Türmen nebeneinander (seitlich wischbar), nach der Wahl eine kurze Zeile mit Beschreibung, Werten und ✓/✕, bei bestehenden Türmen Ausbauen/Verkaufen. Noch nicht freigegeben.
-- Hintergrundmusik: Krigu macht eigene Lieder mit Suno (er hat ein bezahltes Abo) und lädt sie hoch. Mehrere Lieder, damit nicht immer dasselbe läuft; Stil eher Retro-Spielmusik, kein Elektro. Der Musikschalter in den Einstellungen ist schon da, der Abspieler kommt mit den Liedern.
-- App-Bilder: Krigu macht ein App-Symbol und ein Startbild (Hochformat) mit Gemini. Daraus die Symbolgrößen erzeugen; das Startbild für den Ladebildschirm und das iPhone-Startbild verwenden.
-- Grafik-Auswahl im Start- und Pausenmenü: Krigu hielt eine Grafikeinstellung für unnötig; ob die bestehende Auswahl bleibt, ist offen.
+- Hintergrundmusik: Krigu macht eigene Lieder mit Suno (bezahltes Abo), Retro-Spielmusik, kein Elektro. Weitere Lieder (auch für Bauphase und Welle) folgen.
+- Klassisches Hauptmenü (Wunsch vom 2026-12-09): Startbild als Hintergrund, Menümusik, Knöpfe wie Spiel fortsetzen (braucht Speicherstand), Neues Spiel, Einstellungen. «Spiel beenden» geht in einer Web-App nicht per Knopf. Noch nicht freigegeben.
+- Grafik: Krigu ist unsicher, ob Grafikstufen nötig sind; «Hoch» wirkt durch Leuchten (Bloom) und Miniatur-Unschärfe (Tilt-Shift) dunstiger als «Niedrig». Vorerst bleibt es so.
 - Verschiedene Level oder Kartentypen. Bisher erzeugt jeder Einsatz eine zufällige Karte.
 - Graben unter Sandniveau ist ausdrücklich nicht gewünscht.
 - Weitere Änderungen an den Spielregeln folgen.

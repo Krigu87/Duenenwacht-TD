@@ -29,7 +29,8 @@ Dann `http://localhost:8000` aufrufen. Ein Doppelklick auf `index.html` funktion
 ## Spielregeln in Kürze
 
 - **Tutorial:** Beim ersten Einsatz führt ein kurzes Tutorial auf einer festen Übungskarte durch alle Grundregeln. Es lässt sich jederzeit überspringen und über das Zahnrad im Startmenü wiederholen.
-- **Einstellungen:** Zahnrad im Startmenü oder «Einstellungen» in der Pause. Musik und Geräusche getrennt mit Lautstärke, dazu Vibration (nur auf Android, iPhone-Web-Apps können nicht vibrieren).
+- **Einstellungen:** Zahnrad im Startmenü oder «Einstellungen» in der Pause. Musik und Geräusche getrennt mit Lautstärke, Vibration (nur auf Android, iPhone-Web-Apps können nicht vibrieren) und Grafik.
+- **Zurück-Taste (Android):** schließt Fenster und Menüs, im Spiel öffnet sie die Pause. Die App wird damit nicht mehr verlassen.
 - **Bauen:** Feld antippen und einen Turm wählen. Zuerst erscheint eine Vorschau mit der Reichweite, die man durch Antippen anderer Felder verschieben kann. Gebaut wird erst mit dem Haken.
 - **Verkaufen:** Bis zum Start der nächsten Welle gibt es alles zurück, was man in dieser Bauphase in einen Turm gesteckt hat. Danach gibt es 70 %.
 - **Weg der Gegner:** Bodengegner nehmen den kürzesten Weg zur Festung. Türme dürfen nicht auf diesen Weg gebaut werden. Umleiten kann man ihn nur mit Plateaus, ganz versperren lässt er sich nie.
@@ -48,6 +49,10 @@ Dann `http://localhost:8000` aufrufen. Ein Doppelklick auf `index.html` funktion
 - `lib/`: Three.js r170 und benötigte Zusatzmodule
 - `fonts/`: Schriften Barlow und Chakra Petch
 - `manifest.webmanifest`, `sw.js`, `icon-*.png`: App-Einstellungen, Offline-Speicher und App-Symbole
+- `startbild.jpg`, `splash/`: Ladebildschirm und iPhone-Startbilder
+- `music/`: Musik (MP3)
+- `art/`: Quellbilder für App-Symbol und Startbild
+- `tools/make_images.py`: erzeugt aus `art/` die App-Symbole, `startbild.jpg` und die iPhone-Startbilder (braucht Pillow)
 - `tools/make_sw.py`: erzeugt `sw.js` neu (nach jeder Änderung an Spieldateien ausführen)
 - `tools/recolor.py`: erzeugt die umgefärbten Texturen neu (braucht Pillow)
 

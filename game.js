@@ -373,7 +373,7 @@ function sfx(k) {
 // ---------------------------------------------------------------- Musik (Krigus eigene Lieder im Ordner music/)
 // Pro Stimmung eine Liste. Fehlt eine Liste, laufen die Menü-Lieder weiter. Läuft über WebAudio,
 // weil das iPhone die Lautstärke normaler Audio-Elemente nicht ändern lässt.
-const MUSIC = { menu: [], build: [], wave: [] };
+const MUSIC = { menu: ['music/menu-1.mp3'], build: [], wave: [] };
 const MUS = { want: 'menu', list: null, order: [], k: 0, cur: null, gain: null };
 const musLevel = () => (SET.musOn ? SET.musVol * 0.8 : 0);
 const musList = (m) => (MUSIC[m] && MUSIC[m].length ? MUSIC[m] : MUSIC.menu);
@@ -1224,11 +1224,9 @@ function startMenu() {
   <h2>Wähle deinen Kommandanten</h2>
   <div class="cards">${Object.entries(CMDRS).map(([k, c]) => `<button class="card cmd${k === pickCmd ? ' sel' : ''}" data-c="${k}"><span class="em" style="background:${c.col}">${c.em}</span><b>${c.name}</b><span>${c.desc}</span><span>${c.passive}</span></button>`).join('')}</div>
   <div class="row" style="margin-bottom:12px"><span class="small" style="margin:0;min-width:96px">Schwierigkeit</span><div class="seg" id="dseg">${Object.entries(DIFF).map(([k, v]) => `<button data-d="${k}" class="${k === diff ? 'on' : ''}">${v.name}</button>`).join('')}</div></div>
-  <div class="row" style="margin-bottom:16px"><span class="small" style="margin:0;min-width:96px">Grafik</span>${qualSeg()}</div>
   <div class="row"><button class="big" id="go">Einsatz starten</button></div>
   <p class="small">${best ? `Bester Einsatz: Welle ${best}. ` : ''}© 2026 Krigu87 · 3D-Modelle: Kenney.nl (CC0) · gebaut mit Three.js</p>`);
   modal.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => { pickCmd = b.dataset.c; store.set('cmd', pickCmd); modal.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('sel', x === b)); sfx('ui'); }));
-  bindQual();
   modal.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => { diff = b.dataset.d; store.set('diff', diff); modal.querySelectorAll('[data-d]').forEach((x) => x.classList.toggle('on', x === b)); sfx('ui'); }));
   $('#go').addEventListener('click', () => { initAudio(); store.set('cmd', pickCmd); store.set('diff', diff); if (store.get('tutDone', false)) { newGame(pickCmd, diff); sfx('horn'); } else tutStart(pickCmd, diff); });
   $('#gear').addEventListener('click', () => { initAudio(); sfx('ui'); settingsMenu('start'); });
@@ -1236,12 +1234,13 @@ function startMenu() {
 function pauseMenu() {
   G.paused = true; closeSheet();
   openModal(`<h2>Pause</h2><p>Welle ${G.wave} · ${G.kills} Abschüsse · ${G.towers.length} Türme</p>
-  <div class="row" style="margin-bottom:14px"><span class="small" style="margin:0">Grafik</span>${qualSeg()}<button class="ghost" id="pSet">Einstellungen</button></div>
-  <div class="row"><button class="big" id="resume">Weiter</button><button class="ghost" id="restart">Neuer Einsatz</button></div>`);
-  bindQual();
+  <div class="stack"><button class="big" id="resume" data-back>Weiter</button><button class="ghost" id="pSet">Einstellungen</button><button class="ghost" id="restart">Einsatz beenden</button></div>`);
   $('#pSet').addEventListener('click', () => { initAudio(); sfx('ui'); settingsMenu('pause'); });
   $('#resume').addEventListener('click', () => { G.paused = false; closeModal(); });
-  $('#restart').addEventListener('click', () => { clearWorld(); startMenu(); });
+  $('#restart').addEventListener('click', (ev) => {
+    const b = ev.currentTarget; if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Wirklich beenden? Nochmal tippen'; b.style.color = '#ffb3bb'; sfx('ui'); return; }
+    clearWorld(); startMenu();
+  });
 }
 // Einstellungen (Zahnrad): Musik und Geräusche getrennt, Vibration nur wo möglich, Tutorial nochmal
 function settingsMenu(from) {
@@ -1252,8 +1251,11 @@ function settingsMenu(from) {
   ${MUSIC.menu.length ? '' : '<p class="small shint">Noch keine Lieder eingebaut.</p>'}
   <div class="srow"><b>Geräusche</b>${tg('sSnd', SND.on)}<input type="range" min="0" max="100" step="5" value="${pct(SND.vol)}" id="sSndV" aria-label="Lautstärke Geräusche"></div>
   ${canVib ? `<div class="srow"><b>Vibration</b>${tg('sVib', SET.vib)}</div>` : ''}
+  <div class="srow"><b>Grafik</b>${qualSeg()}</div>
+  <p class="small shint">Hoch: mit Leuchten und Miniatur-Unschärfe. Niedrig: schärfer, schont den Akku. Ruckelt es, stellt das Spiel selbst herunter.</p>
   ${from === 'start' ? '<div class="srow"><b>Tutorial</b><button class="ghost" id="sTut">Nochmal spielen</button></div>' : ''}
-  </div><div class="row"><button class="big" id="sBack">Zurück</button></div>`);
+  </div><div class="row"><button class="big" id="sBack" data-back>Zurück</button></div>`);
+  bindQual();
   const flip = (id, get, set) => $(id).addEventListener('click', (ev) => { const v = !get(); set(v); const b = ev.currentTarget; b.classList.toggle('on', v); b.textContent = v ? 'An' : 'Aus'; b.setAttribute('aria-pressed', v); sfx('ui'); });
   flip('#sMus', () => SET.musOn, (v) => { SET.musOn = v; store.set('musOn', v); musSync(); });
   flip('#sSnd', () => SND.on, (v) => { SND.on = v; store.set('snd', v); });
@@ -1411,6 +1413,21 @@ const tutActOk = (a) => { if (!TUT.on || a === 'close' || a === 'pcancel') retur
 const tutWaveOk = () => { if (!TUT.on || TUT_STEPS[TUT.k].wave) return true; tutNudge(); return false; };
 $('#tutNext').addEventListener('click', () => { initAudio(); sfx('ui'); if (TUT.k === TUT_STEPS.length - 1) tutFinish(); else tutGo(TUT.k + 1); });
 $('#tutSkip').addEventListener('click', () => { initAudio(); tutFinish(); });
+
+// ---------------------------------------------------------------- Zurück-Taste (Android)
+// Die Zurück-Taste soll die App nicht schließen. Zwei Einträge im Verlauf fangen sie ab:
+// Sie schließt Fenster und Menüs, im Spiel öffnet sie die Pause.
+function armBack() { const d = (history.state && history.state.dw) || 0; for (let k = d + 1; k <= 2; k++) history.pushState({ dw: k }, ''); }
+function handleBack() {
+  if (tipT > 0) { hideTip(); return; }
+  if (G.arming) { G.arming = false; $('#ability').classList.remove('arm'); return; }
+  if (modal.classList.contains('open')) { const b = modal.querySelector('[data-back]'); if (b) b.click(); return; }
+  if (G.place) { const k = G.place.i; cancelPlace(); openSheet(k); return; }
+  if (sheet.classList.contains('open')) { closeSheet(); return; }
+  if ((G.state === 'build' || G.state === 'wave') && !G.paused) pauseMenu();
+}
+window.addEventListener('popstate', () => { handleBack(); armBack(); });
+window.addEventListener('pointerup', armBack, { capture: true, passive: true });
 
 // ---------------------------------------------------------------- Spielstart
 function clearWorld() {
@@ -1581,4 +1598,4 @@ function frame(now) {
     console.error(err); $('#loading').classList.add('err'); $('#ldTxt').textContent = 'Laden fehlgeschlagen: ' + (err && err.message ? err.message : err);
   }
 })();
-window.__dw = { update, waveDone, showCards, G, startWave, spawnEnemy, openSheet, cells: () => cells, TOWERS, useAbility, orbital, canBlock, camera, controls, scene, render, startPlace, movePlace, confirmPlace, cancelPlace, losClear, tStats, sellValue, findTarget, terrainChanged, tap, pick, TUT, tutStart, tutGo, settingsMenu, cxz, MUSIC, MUS, musSync, SND };
+window.__dw = { update, waveDone, showCards, G, startWave, spawnEnemy, openSheet, cells: () => cells, TOWERS, useAbility, orbital, canBlock, camera, controls, scene, render, startPlace, movePlace, confirmPlace, cancelPlace, losClear, tStats, sellValue, findTarget, terrainChanged, tap, pick, TUT, tutStart, tutGo, settingsMenu, cxz, MUSIC, MUS, musSync, SND, handleBack };
