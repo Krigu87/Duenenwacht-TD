@@ -42,13 +42,24 @@ self.addEventListener('activate', (e) => {{
     .then(() => self.clients.claim()));
 }});
 
+// Musik wird in Stücken geladen (Range-Anfragen). Ohne Netz das verlangte Stück aus dem Speicher schneiden.
+async function ranged(req) {{
+  try {{ return await fetch(req); }} catch {{
+    const hit = await caches.match(req.url, {{ ignoreSearch: true }}); if (!hit) return Response.error();
+    const buf = await hit.arrayBuffer(), n = buf.byteLength, m = /bytes=(\\d*)-(\\d*)/.exec(req.headers.get('range') || '');
+    const a = m && m[1] ? +m[1] : 0, b = m && m[2] ? Math.min(+m[2], n - 1) : n - 1;
+    return new Response(buf.slice(a, b + 1), {{ status: 206, headers: {{ 'Content-Range': `bytes ${{a}}-${{b}}/${{n}}`, 'Content-Length': String(b - a + 1), 'Content-Type': hit.headers.get('Content-Type') || 'audio/mpeg', 'Accept-Ranges': 'bytes' }} }});
+  }}
+}}
+
 // Zuerst aus dem Netz (damit Updates ankommen), ohne Netz aus dem Speicher.
 self.addEventListener('fetch', (e) => {{
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  if (e.request.headers.has('range')) {{ e.respondWith(ranged(e.request)); return; }}
   e.respondWith(
     fetch(e.request)
       .then((res) => {{
-        if (res.ok) {{ const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }}
+        if (res.status === 200) {{ const copy = res.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }}
         return res;
       }})
       .catch(() => caches.match(e.request, {{ ignoreSearch: true }}).then((r) => r || caches.match('./index.html')))

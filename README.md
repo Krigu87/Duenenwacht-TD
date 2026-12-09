@@ -23,7 +23,7 @@ Dann `http://localhost:8000` aufrufen. Ein Doppelklick auf `index.html` funktion
 
 ## Steuerung
 
-- **Handy:** Ein Finger verschiebt die Karte, zwei Finger zoomen und drehen, Tippen wählt ein Feld.
+- **Handy:** Ein Finger verschiebt die Karte, zwei Finger zoomen und drehen, Tippen wählt ein Feld. Wer eine Anzeige oben antippt (Kristalle, Leben, Ladungen, Welle), bekommt eine kurze Erklärung.
 - **Rechner:** Die linke Maustaste verschiebt, die rechte dreht, das Mausrad zoomt. Die Leertaste startet die nächste Welle, Esc bricht die Bauvorschau ab oder schließt das Baumenü.
 
 ## Spielregeln in Kürze

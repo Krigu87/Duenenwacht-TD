@@ -48,6 +48,8 @@ python3 -m http.server 8000
   - Gegner: `spawnEnemy()`, `updateEnemy()`, `hurt()`, `kill()`, `leak()`
   - Wellen: `startWave()`, `waveDone()`, `showCards()`
   - Einstellungen: `settingsMenu()` (Musik `SET.musOn`/`SET.musVol`, Geräusche `SND.on`/`SND.vol`, Vibration `SET.vib` über `vib()`, nur wenn `canVib`)
+  - Musik: `MUSIC` (Listen `menu`, `build`, `wave` mit Pfaden in `music/`), `musMood()`, `musSync()`. Läuft über WebAudio (Lautstärke auf dem iPhone), startet erst nach dem ersten Antippen. Fehlt eine Liste, laufen die Menü-Lieder weiter. Der Service Worker liefert Musik ohne Netz stückweise (Range) aus dem Speicher.
+  - Info-Fenster: `TIPS` und `showTip()`, erscheinen beim Antippen der Anzeigen oben.
   - Tutorial: `tutMap()` (feste Übungskarte), `TUT_STEPS` (Schritte mit Text, blinkenden Feldern `mk`, leuchtenden Knöpfen `hl`, erlaubten Feldern `tap` und Aktionen `act`), `tutStart()`, `tutTick()` (läuft jedes Bild), `tutFinish()`. `G.tut` markiert den Übungseinsatz (Übungswelle mit 4 Spähern). Gespeichert wird nur `dw_tutDone`.
   - Bedienung: `openSheet()`, Bauvorschau `startPlace()` / `movePlace()` / `renderPlace()` / `confirmPlace()` / `cancelPlace()`, Reichweitenanzeige `showRange()`, `sellValue()`, der Klick-Handler (build, pok, pcancel, raise, lower, upgrade, sell), HUD, Menüs
   - Hauptschleife: `frame()` und `update()`
@@ -75,13 +77,14 @@ python3 -m http.server 8000
 - Lebenspunkte der Gegner wachsen mit `hpMul(n) = 1 + 0.22·(n−1) + 0.017·(n−1)²`, dazu die Schwierigkeit Leicht, Normal oder Schwer.
 - 20 Wellen, danach Endlosmodus. Nach jeder Welle wählt man 1 von 3 Verbesserungskarten.
 - Kommandanten: Vega (Orbitalschlag), Brix (Überladung), Nox (Frostwelle), jeweils mit einem passiven Bonus.
-- Tutorial: Beim ersten «Einsatz starten» kommt ein Tutorial auf einer festen Übungskarte (18 kurze Schritte, rund 2 Minuten). Während des Tutorials ist nur der gerade erklärte Schritt erlaubt. «Überspringen» oder «Los geht’s» startet direkt den richtigen Einsatz. Wiederholen über das Zahnrad im Startmenü.
+- Tutorial: Beim ersten «Einsatz starten» kommt ein Tutorial auf einer festen Übungskarte (20 kurze Schritte, rund 2 Minuten, inklusive Leben der Festung und der Fähigkeit des gewählten Kommandanten, die man in der Übungswelle ausprobiert). Während des Tutorials ist nur der gerade erklärte Schritt erlaubt. «Überspringen» oder «Los geht’s» startet direkt den richtigen Einsatz. Wiederholen über das Zahnrad im Startmenü.
 - Einstellungen: Zahnrad im Startmenü, «Einstellungen» im Pausenmenü. Die Grafik-Auswahl steht weiterhin im Start- und Pausenmenü (Krigu hat noch nicht entschieden, ob sie bleibt).
 
 ## Offene Wünsche von Krigu (noch NICHT umsetzen, Krigu entscheidet)
 
 - Festung eventuell mit Lebenspunkten (HP) statt 20 Leben. Noch nicht entschieden.
 - Reichweite eventuell als leuchtende oder umrandete Felder statt als Kreis anzeigen. Geschmackssache, vorerst bleibt der Kreis.
+- Baumenü kleiner machen (Krigus Wunsch vom 2026-12-09, das Bottom-Sheet verdeckt auf dem Handy fast das ganze Spielfeld). Vorschlag: schmale Leiste über Fähigkeit und Wellenknopf mit allen Türmen nebeneinander (seitlich wischbar), nach der Wahl eine kurze Zeile mit Beschreibung, Werten und ✓/✕, bei bestehenden Türmen Ausbauen/Verkaufen. Noch nicht freigegeben.
 - Hintergrundmusik: Krigu macht eigene Lieder mit Suno (er hat ein bezahltes Abo) und lädt sie hoch. Mehrere Lieder, damit nicht immer dasselbe läuft; Stil eher Retro-Spielmusik, kein Elektro. Der Musikschalter in den Einstellungen ist schon da, der Abspieler kommt mit den Liedern.
 - App-Bilder: Krigu macht ein App-Symbol und ein Startbild (Hochformat) mit Gemini. Daraus die Symbolgrößen erzeugen; das Startbild für den Ladebildschirm und das iPhone-Startbild verwenden.
 - Grafik-Auswahl im Start- und Pausenmenü: Krigu hielt eine Grafikeinstellung für unnötig; ob die bestehende Auswahl bleibt, ist offen.

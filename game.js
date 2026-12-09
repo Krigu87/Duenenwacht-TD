@@ -320,7 +320,7 @@ const SET = { musOn: store.get('musOn', true), musVol: store.get('musVol', 0.7),
 const canVib = coarse && typeof navigator.vibrate === 'function';
 function vib(p) { if (canVib && SET.vib) try { navigator.vibrate(p); } catch { /* egal */ } }
 function initAudio() {
-  if (SND.ctx) { if (SND.ctx.state === 'suspended') SND.ctx.resume().catch(() => {}); return; }
+  if (SND.ctx) { if (SND.ctx.state === 'suspended') SND.ctx.resume().catch(() => {}); if (!MUS.cur) musSync(); return; }
   try {
     const C = window.AudioContext || window.webkitAudioContext; SND.ctx = new C();
     SND.out = SND.ctx.createGain(); SND.out.gain.value = 0.3 * SND.vol;
@@ -329,6 +329,7 @@ function initAudio() {
     for (let k = 0; k < d.length; k++) d[k] = Math.random() * 2 - 1;
     SND.noise = b;
   } catch { SND.ctx = null; }
+  musSync();
 }
 function tone(type, f0, f1, dur, vol, delay = 0) {
   const c = SND.ctx, t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
@@ -368,6 +369,43 @@ function sfx(k) {
     }
   } catch { /* Ton ist optional */ }
 }
+
+// ---------------------------------------------------------------- Musik (Krigus eigene Lieder im Ordner music/)
+// Pro Stimmung eine Liste. Fehlt eine Liste, laufen die Menü-Lieder weiter. Läuft über WebAudio,
+// weil das iPhone die Lautstärke normaler Audio-Elemente nicht ändern lässt.
+const MUSIC = { menu: [], build: [], wave: [] };
+const MUS = { want: 'menu', list: null, order: [], k: 0, cur: null, gain: null };
+const musLevel = () => (SET.musOn ? SET.musVol * 0.8 : 0);
+const musList = (m) => (MUSIC[m] && MUSIC[m].length ? MUSIC[m] : MUSIC.menu);
+function musMood(m) { MUS.want = m; musSync(); }
+function musFade(t, to, sec) { const g = t.g.gain, now = SND.ctx.currentTime; g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(to, now + sec); }
+function musStop(sec = 1.2) {
+  const t = MUS.cur; MUS.cur = null; if (!t) return;
+  musFade(t, 0, sec); setTimeout(() => { t.el.pause(); t.el.removeAttribute('src'); t.el.load(); t.node.disconnect(); t.g.disconnect(); }, sec * 1000 + 100);
+}
+function musNext() {
+  const L = MUS.list; if (!L || !L.length) return;
+  if (MUS.k >= MUS.order.length) { MUS.order = L.map((_, i) => i).sort(() => Math.random() - 0.5); MUS.k = 0; }
+  const el = new Audio(L[MUS.order[MUS.k++]]); el.preload = 'auto';
+  const t = { el, node: SND.ctx.createMediaElementSource(el), g: SND.ctx.createGain() };
+  t.g.gain.value = 0; t.node.connect(t.g); t.g.connect(MUS.gain);
+  el.addEventListener('ended', () => { if (MUS.cur === t) { MUS.cur = null; t.node.disconnect(); t.g.disconnect(); musNext(); } });
+  el.play().then(() => musFade(t, 1, 1.5)).catch(() => { if (MUS.cur === t) MUS.cur = null; });
+  MUS.cur = t;
+}
+// Spielt, was gerade gewünscht ist. Erst nach dem ersten Antippen möglich (Regel der Handys).
+function musSync() {
+  if (!SND.ctx || SND.ctx.state === 'closed') return;
+  if (!MUS.gain) { MUS.gain = SND.ctx.createGain(); MUS.gain.connect(SND.ctx.destination); }
+  MUS.gain.gain.setTargetAtTime(musLevel(), SND.ctx.currentTime, 0.1);
+  const L = musList(MUS.want), on = SET.musOn && L.length > 0 && !document.hidden;
+  if (!on) { if (MUS.cur) MUS.cur.el.pause(); return; }
+  if (L !== MUS.list) { musStop(); MUS.list = L; MUS.order = []; MUS.k = 0; }
+  if (!MUS.cur) musNext(); else if (MUS.cur.el.paused) MUS.cur.el.play().catch(() => {});
+}
+document.addEventListener('visibilitychange', musSync);
+// Ton und Musik dürfen erst nach einer Berührung starten: beim ersten Tippen irgendwo einschalten
+for (const ev of ['pointerup', 'keydown']) window.addEventListener(ev, () => initAudio(), { capture: true, passive: true });
 
 // ---------------------------------------------------------------- Modelle laden
 THREE.Cache.enabled = true;
@@ -857,14 +895,14 @@ function useAbility() {
 function startWave() {
   initAudio();
   if (G.state !== 'build') return;
-  G.wave++; G.state = 'wave'; G.queue = [];
+  G.wave++; G.state = 'wave'; G.queue = []; musMood('wave');
   for (const t of G.towers) t.fresh = 0; // ab jetzt gilt wieder die normale Rückerstattung
   for (const g of makeWave(G.wave)) { let t = 0.4 + (g.at || 0); for (let k = 0; k < g.c; k++) { G.queue.push({ type: g.t, at: t }); t += g.gap; } }
   G.queue.sort((a, b) => a.at - b.at); G.waveT = 0; G.waveTotal = G.queue.length;
   sfx('horn'); toast(G.wave % 5 === 0 ? `Welle ${G.wave}: Ein Mutterschiff naht!` : `Welle ${G.wave}`); closeSheet(); updateHud();
 }
 function waveDone() {
-  G.state = 'build';
+  G.state = 'build'; musMood('build');
   const bonus = 15 + G.wave * 3; addCr(bonus); floatText(new THREE.Vector3(wx(BASE), 1.6, wz(BASE)), `+${bonus} Wellenbonus`, 'gold');
   for (const t of G.towers) if (t.type === 'sammler') { const y = sammlerYield(t); addCr(y, false); floatText(t.g.position.clone().setY(1.4), '+' + y); sparks(t.g.position.clone().setY(1.2), 14, 2.6, 1.4, 3.6, 2, 0.16, 0.6); }
   if (G.mods.interest > 0) { const z = Math.min(60, Math.floor(G.crystals * G.mods.interest)); if (z > 0) { addCr(z, false); toast(`Zinsen: +${z} Kristalle`); } }
@@ -1138,6 +1176,22 @@ function hudFrame() {
   ab.style.setProperty('--p', String(1 - Math.max(0, G.abilityCd) / cd));
   ab.classList.toggle('cool', G.abilityCd > 0);
 }
+// Kurze Erklärung beim Antippen der Anzeigen oben
+const TIPS = {
+  cCr: '<b>Kristalle</b>: dein Geld für Türme, Ausbauten und Plateaus. Es gibt sie für Abschüsse, nach jeder Welle und von Sammlern.',
+  cHp: '<b>Leben der Festung</b>. Jedes Ufo, das die Festung erreicht, kostet Leben: Panzer 2, Mutterschiff 6, alle anderen 1. Bei 0 ist der Einsatz verloren.',
+  cTf: '<b>Terraform-Ladungen</b>: Jede Plateau-Stufe kostet 1 Ladung und 10 Kristalle. Nach jeder Welle gibt es 2 neue.',
+  cWv: '<b>Welle</b>: links die aktuelle Welle, rechts wie viele es gibt. Halte alle 20 durch, danach geht es auf Wunsch endlos weiter.',
+};
+let tipT = 0;
+function showTip(el, html) {
+  const t = $('#tip'); t.innerHTML = html; t.classList.add('show'); tipT = 4.5;
+  const r = el.getBoundingClientRect(), w = t.offsetWidth;
+  t.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px'; t.style.top = (r.bottom + 8) + 'px';
+}
+const hideTip = () => { tipT = 0; $('#tip').classList.remove('show'); };
+for (const id in TIPS) $('#' + id).addEventListener('click', (ev) => { initAudio(); if (tipT > 0 && $('#tip').dataset.id === id) { hideTip(); return; } $('#tip').dataset.id = id; showTip(ev.currentTarget, TIPS[id]); sfx('ui'); });
+canvas.addEventListener('pointerdown', hideTip);
 $('#waveBtn').addEventListener('click', () => { if (G.state === 'build' && tutWaveOk()) startWave(); });
 $('#ability').addEventListener('click', useAbility);
 $('#bSpeed').addEventListener('click', () => { G.speed = G.speed >= 3 ? 1 : G.speed + 1; $('#bSpeed b').textContent = G.speed + '×'; $('#bSpeed').classList.toggle('on', G.speed > 1); sfx('ui'); });
@@ -1159,7 +1213,7 @@ function bindQual() {
   }));
 }
 function startMenu() {
-  G.state = 'menu'; closeSheet();
+  G.state = 'menu'; closeSheet(); musMood('menu');
   let pickCmd = store.get('cmd', 'vega'); if (!CMDRS[pickCmd]) pickCmd = 'vega';
   let diff = store.get('diff', 'normal'); if (!DIFF[diff]) diff = 'normal';
   const best = store.get('best', 0);
@@ -1195,16 +1249,16 @@ function settingsMenu(from) {
   const tg = (id, on) => `<button class="tg${on ? ' on' : ''}" id="${id}" aria-pressed="${on}">${on ? 'An' : 'Aus'}</button>`;
   openModal(`<h2>Einstellungen</h2><div class="set">
   <div class="srow"><b>Musik</b>${tg('sMus', SET.musOn)}<input type="range" min="0" max="100" step="5" value="${pct(SET.musVol)}" id="sMusV" aria-label="Lautstärke Musik"></div>
-  <p class="small shint">Noch keine Lieder eingebaut.</p>
+  ${MUSIC.menu.length ? '' : '<p class="small shint">Noch keine Lieder eingebaut.</p>'}
   <div class="srow"><b>Geräusche</b>${tg('sSnd', SND.on)}<input type="range" min="0" max="100" step="5" value="${pct(SND.vol)}" id="sSndV" aria-label="Lautstärke Geräusche"></div>
   ${canVib ? `<div class="srow"><b>Vibration</b>${tg('sVib', SET.vib)}</div>` : ''}
   ${from === 'start' ? '<div class="srow"><b>Tutorial</b><button class="ghost" id="sTut">Nochmal spielen</button></div>' : ''}
   </div><div class="row"><button class="big" id="sBack">Zurück</button></div>`);
   const flip = (id, get, set) => $(id).addEventListener('click', (ev) => { const v = !get(); set(v); const b = ev.currentTarget; b.classList.toggle('on', v); b.textContent = v ? 'An' : 'Aus'; b.setAttribute('aria-pressed', v); sfx('ui'); });
-  flip('#sMus', () => SET.musOn, (v) => { SET.musOn = v; store.set('musOn', v); });
+  flip('#sMus', () => SET.musOn, (v) => { SET.musOn = v; store.set('musOn', v); musSync(); });
   flip('#sSnd', () => SND.on, (v) => { SND.on = v; store.set('snd', v); });
   if (canVib) flip('#sVib', () => SET.vib, (v) => { SET.vib = v; store.set('vib', v); vib(30); });
-  $('#sMusV').addEventListener('input', (ev) => { SET.musVol = ev.target.value / 100; store.set('musVol', SET.musVol); });
+  $('#sMusV').addEventListener('input', (ev) => { SET.musVol = ev.target.value / 100; store.set('musVol', SET.musVol); musSync(); });
   $('#sSndV').addEventListener('input', (ev) => { SND.vol = ev.target.value / 100; store.set('sndVol', SND.vol); if (SND.out) SND.out.gain.value = 0.3 * SND.vol; sfx('ui'); });
   if (from === 'start') $('#sTut').addEventListener('click', () => { initAudio(); tutStart(store.get('cmd', 'vega'), store.get('diff', 'normal')); });
   $('#sBack').addEventListener('click', () => { sfx('ui'); if (from === 'pause') pauseMenu(); else startMenu(); });
@@ -1254,7 +1308,8 @@ function tutMap() {
 const sheetOn = (i) => G.sel === i && sheet.classList.contains('open');
 const TUT_STEPS = [
   { view: () => ({ t: 'Willkommen! Die Ufos kommen aus dem <b>Portal</b> oben und folgen dem leuchtenden Weg zu deiner <b>Festung</b> unten. Jedes Ufo, das ankommt, kostet Leben.', mk: [SPAWN, BASE], next: true, mid: true }) },
-  { view: () => ({ t: 'Oben siehst du deine <b>Kristalle</b> (dein Geld), die <b>Leben</b> der Festung, die <b>Terraform-Ladungen</b> für Plateaus und die <b>Welle</b>.', hl: '.chips .chip', next: true }) },
+  { view: () => ({ t: 'Das <b>Herz</b> oben zeigt die Leben deiner Festung. Jedes Ufo, das ankommt, kostet Leben (Panzer 2, Mutterschiff 6). Bei 0 ist der Einsatz verloren.', hl: '#cHp', next: true }) },
+  { view: () => ({ t: 'Daneben: <b>Kristalle</b> sind dein Geld, <b>Ladungen</b> brauchst du für Plateaus, rechts steht die <b>Welle</b> (0 von 20). Tippst du eine Anzeige an, erklärt sie sich kurz.', hl: '#cCr,#cTf,#cWv', next: true }) },
   {
     tap: [TA], act: ['build:speer', 'pok'], done: () => !!cells[TA].tower,
     view: () => G.place && G.place.i === TA ? { t: 'Der Kreis zeigt die <b>Reichweite</b>. Das Rot erklären wir gleich. Tippe auf <b>✓ Bauen</b>.', hl: '[data-act="pok"]' }
@@ -1274,25 +1329,34 @@ const TUT_STEPS = [
       : { t: 'Plateaus kann man erhöhen. Tippe nochmal auf dein Plateau.', mk: [TB] },
   },
   { view: () => ({ t: 'Türme auf Plateaus schießen <b>weiter</b>: Stufe 1 +30 %, Stufe 2 +45 %, Stufe 3 +60 %. Aber höhere Plateaus <b>verdecken</b> tiefer stehenden Türmen die Sicht.', next: true }) },
-  {
-    tap: [TA],
-    view: () => sheetOn(TA) ? { t: '<b>Rot</b> im Kreis heißt: Dort sieht dein Turm keine Bodengegner, weil das Plateau daneben im Weg ist. Flieger trifft er trotzdem.', next: true }
-      : { t: 'Tippe auf deinen Turm.', mk: [TA] },
-  },
+  { enter: () => tutRange(TA), view: () => ({ t: '<b>Rot</b> im Kreis heißt: Dort sieht dein Turm keine Bodengegner, weil ein höheres Plateau im Weg ist. Flieger trifft er trotzdem.', next: true }) },
   {
     tap: [TC], act: ['lower'], done: () => cells[TC].type === 'g',
     view: () => sheetOn(TC) ? { t: 'Tippe auf <b>Absenken</b>. Natürliche Plateaus kosten dafür 1 Ladung, selbst gebaute geben Ladung und Kristalle zurück.', hl: '[data-act="lower"]' }
       : { t: 'Plateaus kann man auch <b>absenken</b>. Tippe auf das blinkende Plateau neben deinem Turm.', mk: [TC] },
   },
-  { enter: () => openSheet(TA), view: () => ({ t: 'Rechts hat dein Turm jetzt wieder freie Sicht.', next: true }) },
+  { enter: () => tutRange(TA), view: () => ({ t: 'Rechts hat dein Turm jetzt wieder freie Sicht.', next: true }) },
   { enter: () => closeSheet(), view: () => ({ t: 'Kristalle gibt es für Abschüsse und nach jeder Welle. Auf <b>Kristalladern</b> baust du einen <b>Sammler</b>: Er bringt nach jeder Welle extra Kristalle.', mk: [TK, cxz(7, 9)], next: true }) },
   { enter: () => openSheet(TA), view: () => ({ t: 'Tippe auf einen Turm, um ihn <b>auszubauen</b> oder zu <b>verkaufen</b>. Vor dem Wellenstart gibt es beim Verkauf alles zurück, danach 70 %.', hl: '[data-act="upgrade"],[data-act="sell"]', next: true }) },
-  { enter: () => closeSheet(), view: () => ({ t: 'Unten links ist die <b>Fähigkeit</b> deines Kommandanten. Oben rechts stellst du das <b>Tempo</b> um und kommst zu <b>Pause</b> und Einstellungen.', hl: '#ability,#bSpeed,#bPause', next: true }) },
+  { enter: () => closeSheet(), view: () => ({ t: `Unten links ist die Fähigkeit deines Kommandanten: <b>${CMDRS[G.cmd].ab}</b>. ${TUT_AB[G.cmd]} Danach lädt sie sich eine Weile auf.`, hl: '#ability', next: true }) },
+  { view: () => ({ t: 'Oben rechts stellst du das <b>Tempo</b> um (1×, 2×, 3×). Daneben ist die <b>Pause</b> mit den Einstellungen.', hl: '#bSpeed,#bPause', next: true }) },
   { wave: true, done: () => G.state !== 'build', view: () => ({ t: 'Bereit? Tippe auf <b>Welle starten</b>.', hl: '#waveBtn' }) },
-  { done: () => G.state === 'cards', view: () => ({ t: 'Dein Turm schießt von selbst. Schau zu!' }) },
+  {
+    done: () => G.state === 'cards',
+    view: () => G.arming ? { t: 'Tippe jetzt auf ein Feld bei den Ufos.' }
+      : G.abilityCd > 0 || G.overload > 0 || G.frost > 0 ? { t: 'Gut! Der goldene Ring zeigt, wann die Fähigkeit wieder bereit ist. Dein Turm schießt von selbst.' }
+        : { t: `Dein Turm schießt von selbst. Probier jetzt deine Fähigkeit aus: Tippe unten links auf <b>${CMDRS[G.cmd].ab}</b>.`, hl: '#ability' },
+  },
   { done: () => G.state === 'build', view: () => ({ hide: true, hl: '#modal .card' }) },
-  { view: () => ({ t: 'Geschafft! Es gibt 20 Wellen, alle 5 Wellen kommt ein Mutterschiff. Ein Finger verschiebt die Karte, zwei Finger zoomen und drehen.', next: true, btn: 'Los geht’s' }) },
+  { view: () => ({ t: 'Geschafft! Halte 20 Wellen durch, bevor deine Festung alle Leben verliert. Alle 5 Wellen kommt ein Mutterschiff. Ein Finger verschiebt die Karte, zwei Finger zoomen und drehen.', next: true, btn: 'Los geht’s' }) },
 ];
+const TUT_AB = {
+  vega: 'Tippe sie an und dann auf ein Feld: Ein Strahl aus dem All trifft dort alle Ufos mit großem Schaden.',
+  brix: 'Alle Türme feuern 8 Sekunden lang doppelt so schnell.',
+  nox: 'Alle Ufos werden 6 Sekunden stark verlangsamt und nehmen Schaden.',
+};
+// Reichweite eines Turms zeigen, ohne das Baumenü zu öffnen (damit man im Tutorial das Spielfeld sieht)
+function tutRange(i) { closeSheet(); const t = cells[i].tower; if (!t) return; placeMarker(selMarker, i); const st = tStats(t); showRange(i, st.range, st.air); }
 const TUT = { on: false, k: 0, cmd: 'vega', diff: 'normal', v: {}, key: '', mk: [], hl: [], mat: null };
 function tutStart(cmd, diff) {
   newGame(cmd, diff, true);
@@ -1321,7 +1385,7 @@ function tutTick(time) {
   const key = TUT.k + '|' + (v.t || '') + '|' + !!v.next + '|' + !!v.hide;
   if (key !== TUT.key) {
     TUT.key = key; el.classList.toggle('off', !!v.hide); el.classList.toggle('mid', !!v.mid);
-    $('#tutT').innerHTML = v.t || ''; $('#tutN').textContent = `Schritt ${TUT.k + 1} von ${TUT_STEPS.length}`;
+    $('#tutT').innerHTML = v.t || ''; $('#tutN').textContent = `${TUT.k + 1}/${TUT_STEPS.length}`;
     const nb = $('#tutNext'); nb.hidden = !v.next; nb.textContent = v.btn || 'Weiter';
     requestAnimationFrame(() => document.documentElement.style.setProperty('--tutB', Math.round(el.getBoundingClientRect().bottom + 8) + 'px'));
   }
@@ -1363,6 +1427,7 @@ function newGame(cmd, diff, tut = false) {
   const c = CMDRS[cmd]; $('#ability .em').textContent = c.em; $('#ability .em').style.background = c.col; $('#ability small').textContent = c.ab;
   closeModal(); updateHud(); fitCamera();
   if (!tut) toast('Tippe auf ein Feld, um zu bauen', 2.6);
+  musMood('build');
 }
 function fitCamera() {
   const aspect = innerWidth / innerHeight, polar = aspect < 0.8 ? 0.62 : 0.74;
@@ -1484,6 +1549,7 @@ function frame(now) {
   camera.position.add(shakeOff);
   updateFloat(dt);
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('#toast').classList.remove('show'); }
+  if (tipT > 0) { tipT -= dt; if (tipT <= 0) hideTip(); }
   hudT -= dt; if (hudT <= 0 && G.state === 'wave') { hudT = 0.25; updateHud(); }
   if (G.cmd) hudFrame();
   if (TUT.on) tutTick(time);
@@ -1515,4 +1581,4 @@ function frame(now) {
     console.error(err); $('#loading').classList.add('err'); $('#ldTxt').textContent = 'Laden fehlgeschlagen: ' + (err && err.message ? err.message : err);
   }
 })();
-window.__dw = { update, waveDone, showCards, G, startWave, spawnEnemy, openSheet, cells: () => cells, TOWERS, useAbility, orbital, canBlock, camera, controls, scene, render, startPlace, movePlace, confirmPlace, cancelPlace, losClear, tStats, sellValue, findTarget, terrainChanged, tap, pick, TUT, tutStart, tutGo, settingsMenu, cxz };
+window.__dw = { update, waveDone, showCards, G, startWave, spawnEnemy, openSheet, cells: () => cells, TOWERS, useAbility, orbital, canBlock, camera, controls, scene, render, startPlace, movePlace, confirmPlace, cancelPlace, losClear, tStats, sellValue, findTarget, terrainChanged, tap, pick, TUT, tutStart, tutGo, settingsMenu, cxz, MUSIC, MUS, musSync, SND };
