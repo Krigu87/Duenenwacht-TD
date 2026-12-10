@@ -268,11 +268,17 @@ body.tut #toast{top:var(--tutB,calc(var(--sat) + 64px))}
 .mtop h2{margin:0;flex:1;font:700 26px var(--title);color:#3a2812}
 .msum{display:flex;align-items:center;gap:4px;font:700 17px var(--title);color:#3a2812;background:rgba(255,250,238,.7);padding:6px 10px;border-radius:12px}
 .msum .i{color:#e8a817}
-.mbox{position:relative;flex:1 1 auto;width:100%;max-width:520px;margin:6px auto;min-height:0}
-.mbox>svg{position:absolute;inset:0;width:100%;height:100%;border-radius:18px;box-shadow:inset 0 0 0 2px rgba(120,80,40,.15)}
-.road{fill:none;stroke:#c9a274;stroke-width:12px;stroke-linecap:round;vector-effect:non-scaling-stroke;opacity:.55}
-.road.on{stroke:#a8733f;opacity:1}
-.roadc{fill:none;stroke:#f7e6c2;stroke-width:2px;stroke-dasharray:6 7;vector-effect:non-scaling-stroke;opacity:.9}
+.mbox{position:relative;flex:1 1 auto;width:100%;max-width:520px;margin:6px auto;min-height:0;container-type:size}
+/* Das Kartenbild (9:16) passt immer ganz hinein, ohne Verzerren; die Knöpfe sitzen in Prozent des Bildes */
+.mimg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:100%;width:min(100cqw,56.25cqh);aspect-ratio:1125/2000;container-type:inline-size}
+/* Auf kleinen Bildschirmen werden die Level-Knöpfe mit dem Kartenbild kleiner */
+.mimg .stn{width:clamp(36px,12.6cqw,54px);height:clamp(36px,12.6cqw,54px)}
+.mimg .stn.boss{width:clamp(42px,14.6cqw,62px);height:clamp(42px,14.6cqw,62px)}
+.mimg .stn b{font-size:clamp(15px,5cqw,20px)}
+.mimg .stn>.i{width:40%;height:40%}
+.mimg .stn .stars .i{width:clamp(11px,3.6cqw,15px);height:clamp(11px,3.6cqw,15px)}
+.mimg .stn .need{font-size:clamp(11px,3.2cqw,13px)}
+.mimg>img{position:absolute;inset:0;width:100%;height:100%;display:block;border-radius:18px;box-shadow:0 0 0 2px rgba(120,80,40,.18),0 8px 24px rgba(60,35,10,.25);user-select:none;-webkit-user-select:none;pointer-events:none}
 .stn{position:absolute;transform:translate(-50%,-50%);width:50px;height:50px;border-radius:50%;background:#fff8ea;border:3px solid #a8733f;display:grid;place-items:center;color:#3a2812;box-shadow:0 4px 0 rgba(90,55,20,.35),0 6px 14px rgba(60,35,10,.25)}
 .stn b{font:700 20px var(--title)}
 .stn .i{width:20px;height:20px}
@@ -291,7 +297,7 @@ body.tut #toast{top:var(--tutB,calc(var(--sat) + 64px))}
 .stars{display:inline-flex;gap:1px;vertical-align:middle}
 .stars .i{width:15px;height:15px;fill:rgba(120,90,50,.28)}
 .stars .i.f{fill:#f2b21d}
-@media (min-aspect-ratio:1/1){#modal.map{overflow-y:auto}.mbox{flex:none;aspect-ratio:100/160;width:min(440px,100%)}}
+@media (min-aspect-ratio:1/1){#modal.map{overflow-y:auto}.mbox{flex:none;aspect-ratio:1125/2000;width:min(440px,100%)}}
 .mhint{flex:none;margin:2px 0 0;text-align:center;font-size:13px;color:#5a4128}
 /* Fenster vor dem Levelstart */
 .dlg{position:fixed;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;background:rgba(18,14,10,.5);padding:calc(var(--sat) + 14px) calc(var(--sar) + 12px) calc(var(--sab) + 14px) calc(var(--sal) + 12px);overflow-y:auto}

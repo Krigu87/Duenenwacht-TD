@@ -56,10 +56,11 @@ Dann `http://localhost:8000` aufrufen. Ein Doppelklick auf `index.html` funktion
 - `lib/`: Three.js r170 und benötigte Zusatzmodule
 - `fonts/`: Schriften Barlow und Chakra Petch
 - `manifest.webmanifest`, `sw.js`, `icon-*.png`: App-Einstellungen, Offline-Speicher und App-Symbole
-- `startbild.jpg`, `splash/`: Ladebildschirm und iPhone-Startbilder
+- `startbild.jpg`, `splash/`: Hauptmenü, Ladebildschirm und iPhone-Startbilder
+- `karte-wueste.jpg`: Bild der Landkarte
 - `music/`: Musik (MP3)
-- `art/`: Quellbilder für App-Symbol und Startbild
-- `tools/make_images.py`: erzeugt aus `art/` die App-Symbole, `startbild.jpg` und die iPhone-Startbilder (braucht Pillow)
+- `art/`: Quellbilder für App-Symbol, Startbild und Landkarten
+- `tools/make_images.py`: erzeugt aus `art/` die App-Symbole, `startbild.jpg`, die Landkarten-Bilder und die iPhone-Startbilder (braucht Pillow)
 - `tools/make_sw.py`: erzeugt `sw.js` neu (nach jeder Änderung an Spieldateien ausführen)
 - `tools/recolor.py`: erzeugt die umgefärbten Texturen neu (braucht Pillow)
 

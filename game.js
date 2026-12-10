@@ -1427,39 +1427,20 @@ function mainMenu() {
 }
 
 // Landkarte der Wüste: 10 Stationen an einem Weg, von unten nach oben
-const MAP_PTS = [[50, 92], [24, 84], [31, 71.5], [64, 66], [80, 54], [53, 46], [22, 39], [31, 26.5], [67, 21], [50, 8]];
-const MAP_ART = `<defs><linearGradient id="mgS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4dcaa"/><stop offset=".55" stop-color="#ecc98e"/><stop offset="1" stop-color="#dfae70"/></linearGradient></defs>
-<rect width="100" height="160" fill="url(#mgS)"/>
-<path d="M0 14C18 8 34 20 54 14S86 6 100 11V0H0z" fill="#c9a6c8" opacity=".35"/>
-<path d="M0 34C22 26 40 40 62 33S88 26 100 30V44C80 40 64 48 42 44S12 40 0 46z" fill="#e6bd80" opacity=".55"/>
-<path d="M0 70C16 64 30 74 50 69S84 60 100 66V78C82 74 66 82 46 78S14 74 0 80z" fill="#f6e0b4" opacity=".6"/>
-<path d="M0 100C20 94 38 106 58 100S88 92 100 97V110C80 106 62 114 40 110S14 106 0 112z" fill="#e3b574" opacity=".5"/>
-<path d="M0 134C18 128 36 140 56 134S88 126 100 131V160H0z" fill="#d9a466" opacity=".45"/>
-<g fill="#b98757"><path d="M8 56l4-5 5 2 2 5H7z"/><path d="M84 32l3-4 4 1 2 4h-9z"/><path d="M88 118l4-6 5 3 1 4H87z"/><path d="M6 128l3-4 4 2 1 3H5z"/><path d="M60 100l3-3 4 2 1 2h-8z"/><path d="M40 12l3-4 4 2 1 3h-8z"/></g>
-<g fill="#a77546"><path d="M12 58l4-3 2 4z"/><path d="M90 120l3-4 3 5z"/></g>
-<g fill="#c890ff"><path d="M75 82l2-4 2 4-2 2z"/><path d="M14 100l1.6-3.2 1.6 3.2-1.6 1.6z"/><path d="M90 12l1.6-3 1.6 3-1.6 1.5z"/></g>
-<g fill="#5f9a4e"><path d="M92 74h1.6v-7h-1.6zM90 70h1.2v-3H90zM94.4 69h1.2v-3h-1.2z"/><path d="M6 148h1.6v-7H6zM4 144h1.2v-3H4zM8.4 143h1.2v-3H8.4z"/><path d="M44 120h1.4v-6H44z"/></g>`;
-function roadPath(pts) { // Catmull-Rom als kubische Bézier-Kurven
-  const P = pts.map(([x, y]) => [x, y * 1.6]); let d = `M${P[0][0]} ${P[0][1]}`;
-  for (let k = 0; k < P.length - 1; k++) {
-    const p0 = P[k - 1] || P[k], p1 = P[k], p2 = P[k + 1], p3 = P[k + 2] || p2;
-    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-    d += `C${c1.map((v) => v.toFixed(1)).join(' ')} ${c2.map((v) => v.toFixed(1)).join(' ')} ${p2[0]} ${p2[1]}`;
-  }
-  return d;
-}
+// Landkarte: Krigus Bild (karte-wueste.jpg, 1125×2000). Die Level-Knöpfe sitzen in Prozent des Bildes auf den Haltepunkten.
+const MAP_IMG = 'karte-wueste.jpg';
+const MAP_PTS = [[50.3, 87.6], [24.1, 80.5], [31, 69.4], [64.1, 64.3], [80, 53.7], [53.1, 46.4], [22, 40], [30.9, 28.9], [66.8, 23.9], [50, 13.6]];
+
 function mapScreen(open = 0) {
   clearWorld(); G.state = 'menu'; musMood('menu');
   const st = prog(), sum = starSum();
-  let reach = 1; while (reach < LEVELS.length && lvOpen(reach + 1)) reach++;
   const stations = LEVELS.map((L, k) => {
     const n = k + 1, ok = lvOpen(n), done = st[k] > 0, cls = done ? 'done' : ok ? 'next' : 'lock';
     const below = done ? starsHtml(st[k]) : !ok && lvReach(n) && GATE[n] ? `<span class="need">${SVG_STAR}${GATE[n]}</span>` : '';
     return `<button class="stn ${cls}${L.boss ? ' boss' : ''}" data-l="${n}" style="left:${MAP_PTS[k][0]}%;top:${MAP_PTS[k][1]}%" aria-label="Level ${n}">${ok ? `<b>${n}</b>` : SVG_LOCK}${below}</button>`;
   }).join('');
   openScreen('map', `<div class="mtop"><button class="ib" id="mBack" data-back aria-label="Zurück">${SVG_BACK}</button><h2>Wüste</h2><span class="msum">${SVG_STAR}${sum}/${LEVELS.length * 3}</span></div>
-  <div class="mbox"><svg viewBox="0 0 100 160" preserveAspectRatio="none" aria-hidden="true">${MAP_ART}
-  <path d="${roadPath(MAP_PTS)}" class="road"/><path d="${roadPath(MAP_PTS.slice(0, reach))}" class="road on"/><path d="${roadPath(MAP_PTS)}" class="roadc"/></svg>${stations}</div>
+  <div class="mbox"><div class="mimg"><img src="${MAP_IMG}" alt="" draggable="false">${stations}</div></div>
   <p class="mhint">Tippe auf ein Level. Leicht bringt 1 Stern, Normal 2, Schwer 3.</p>`);
   $('#mBack').addEventListener('click', () => { sfx('ui'); mainMenu(); });
   modal.querySelectorAll('.stn').forEach((b) => b.addEventListener('click', () => {

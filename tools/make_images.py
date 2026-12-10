@@ -1,8 +1,9 @@
-"""Erzeugt App-Symbole, Ladebild und iPhone-Startbilder aus Krigus zwei Quellbildern.
+"""Erzeugt App-Symbole, Ladebild, iPhone-Startbilder und Landkarten aus Krigus Quellbildern.
 
 Quellbilder (beliebig gross, werden nur verkleinert):
-  art/symbol-quelle.jpg    quadratisch, das App-Symbol
-  art/startbild-quelle.jpg Hochformat 9:16, Ladebildschirm und iPhone-Startbild
+  art/symbol-quelle.jpg        quadratisch, das App-Symbol
+  art/startbild-quelle.jpg     Hochformat 9:16, Ladebildschirm, iPhone-Startbild und Hauptmenü
+  art/karte-<welt>-quelle.jpg  Hochformat 9:16, Landkarte einer Welt (wird nicht zugeschnitten)
 
 Neue Bilder: Datei in art/ ersetzen, dann  python3 tools/make_images.py  und  python3 tools/make_sw.py
 Braucht Pillow (pip install pillow).
@@ -41,6 +42,14 @@ def main():
                             (192, sym, 'icon-maskable-192.png'), (512, sym, 'icon-maskable-512.png')]:
         src.resize((size, size), Image.LANCZOS).save(P(name), optimize=True)
 
+    # Landkarten: ganz, nur auf höchstens 1125 Pixel Breite verkleinert (die Level-Knöpfe sitzen in Prozent des Bildes)
+    for n in sorted(os.listdir(P('art'))):
+        if n.startswith('karte-') and n.endswith('-quelle.jpg'):
+            k = Image.open(P('art', n)).convert('RGB')
+            if k.width > 1125:
+                k = k.resize((1125, round(k.height * 1125 / k.width)), Image.LANCZOS)
+            k.save(P(n.replace('-quelle', '')), quality=80, optimize=True, progressive=True)
+
     start = Image.open(P('art', 'startbild-quelle.jpg')).convert('RGB')
     cover(start, 1080, 1920).save(P('startbild.jpg'), quality=82, optimize=True, progressive=True)
     os.makedirs(P('splash'), exist_ok=True)
@@ -53,7 +62,7 @@ def main():
         if not os.path.exists(P(name)):
             cover(start, pw, ph).save(P(name), quality=78, optimize=True, progressive=True)
         links.append(f'<link rel="apple-touch-startup-image" media="screen and (device-width:{w}px) and (device-height:{h}px) and (-webkit-device-pixel-ratio:{d}) and (orientation:portrait)" href="{name}">')
-    print('Symbole, startbild.jpg und', len(links), 'iPhone-Startbilder geschrieben.')
+    print('Symbole, startbild.jpg, Landkarten und', len(links), 'iPhone-Startbilder geschrieben.')
     print('Diese Zeilen gehören in den <head> von index.html:')
     print('\n'.join(links))
 
