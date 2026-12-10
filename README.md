@@ -1,6 +1,6 @@
 # Dünenwacht
 
-Ein 3D-Tower-Defense im Browser: Verteidige eine Wüstenfestung gegen 20 Wellen UFOs. Forme das Gelände mit Plateaus, baue Türme und wähle nach jeder Welle eine Verbesserung. Ein Prototyp, gebaut mit Three.js.
+Ein 3D-Tower-Defense als App fürs Handy: Verteidige eine Wüstenfestung gegen Wellen von UFOs. Forme das Gelände mit Plateaus, baue Türme und wähle nach jeder Welle eine Verbesserung. 10 Level mit Sternen, ein Endgegner und ein freies Spiel. Ein Prototyp, gebaut mit Three.js.
 
 **Online spielen:** https://krigu87.github.io/Duenenwacht-TD/ (gedacht fürs Handy, läuft aber auch am PC)
 
@@ -28,23 +28,29 @@ Dann `http://localhost:8000` aufrufen. Ein Doppelklick auf `index.html` funktion
 
 ## Spielregeln in Kürze
 
-- **Tutorial:** Beim ersten Einsatz führt ein kurzes Tutorial auf einer festen Übungskarte durch alle Grundregeln. Es lässt sich jederzeit überspringen und über das Zahnrad im Startmenü wiederholen.
-- **Einstellungen:** Zahnrad im Startmenü oder «Einstellungen» in der Pause. Musik und Geräusche getrennt mit Lautstärke, Vibration (nur auf Android, iPhone-Web-Apps können nicht vibrieren) und Grafik.
+- **Hauptmenü:** «Fortsetzen» (nur wenn ein Spiel gespeichert ist), «Spielen» (Landkarte mit den Leveln), «Freies Spiel» und das Zahnrad für die Einstellungen.
+- **Level:** Die Wüste hat 10 Level an einem Weg. Jedes Level hat eine feste Karte und eine feste Zahl Wellen (8 bis 15). Level 5 endet mit einem Mutterschiff, Level 10 mit dem Endgegner «Schlachtschiff».
+- **Sterne:** Ein geschafftes Level bringt auf Leicht 1 Stern, auf Normal 2, auf Schwer 3. Level 6 braucht insgesamt 7 Sterne, Level 10 braucht 15. Wer alles auf Normal schafft, hat immer genug.
+- **Freies Spiel:** der ursprüngliche Modus. Jedes Mal eine neue Zufallskarte, nur die vier Grundtürme und die ursprünglichen Gegner, 20 Wellen, danach auf Wunsch endlos.
+- **Speichern:** Vor jeder Welle und beim Verlassen in der Bauphase wird automatisch gespeichert (ein Speicherplatz). Wer während einer Welle ins Hauptmenü geht, verliert die laufende Welle.
+- **Tutorial:** Beim allerersten Spiel führt ein kurzes Tutorial auf einer festen Übungskarte durch alle Grundregeln, danach startet das gewählte Level. Es lässt sich überspringen und über das Zahnrad im Hauptmenü wiederholen.
+- **Einstellungen:** Zahnrad im Hauptmenü oder «Einstellungen» in der Pause. Musik und Geräusche getrennt mit Lautstärke, Vibration (nur auf Android, iPhone-Web-Apps können nicht vibrieren) und Grafik.
 - **Zurück-Taste (Android):** schließt Fenster und Menüs, im Spiel öffnet sie die Pause. Die App wird damit nicht mehr verlassen.
-- **Bauen:** Feld antippen und einen Turm wählen. Zuerst erscheint eine Vorschau mit der Reichweite, die man durch Antippen anderer Felder verschieben kann. Gebaut wird erst mit dem Haken.
+- **Bauen:** Feld antippen. Unten erscheint eine Leiste mit allen verfügbaren Türmen (seitlich wischbar) und den Plateau-Knöpfen. Ein Turm in der Leiste zeigt eine Vorschau mit Reichweite, Beschreibung und Werten. Die Vorschau lässt sich durch Antippen anderer Felder verschieben, gebaut wird erst mit «✓ Bauen».
 - **Verkaufen:** Bis zum Start der nächsten Welle gibt es alles zurück, was man in dieser Bauphase in einen Turm gesteckt hat. Danach gibt es 70 %.
 - **Weg der Gegner:** Bodengegner nehmen den kürzesten Weg zur Festung. Türme dürfen nicht auf diesen Weg gebaut werden. Umleiten kann man ihn nur mit Plateaus, ganz versperren lässt er sich nie.
 - **Plateaus:** Bis zu 3 Stufen, jede kostet eine Terraform-Ladung und 10 Kristalle. Türme darauf schießen weiter (Stufe 1 +30 %, Stufe 2 +45 %, Stufe 3 +60 %).
 - **Sicht:** Ein höheres Plateau verdeckt Türmen auf tieferen Feldern die Sicht auf Bodenziele. Die Reichweitenanzeige zeigt diese Bereiche rot. Flieger sind immer sichtbar.
-- **Türme:** Speerwerfer, Kanone (nur Bodenziele, Flächenschaden), Gatling, Teslaturm (Kettenblitz) und der Sammler, der auf Kristalladern Kristalle abbaut.
-- **Festung:** 20 Leben. Jeder Gegner, der sie erreicht, kostet Leben (Mutterschiff 6, Panzer 2, alle anderen 1).
+- **Türme:** Speerwerfer, Kanone (nur Bodenziele, Flächenschaden), Gatling, Teslaturm (Kettenblitz) und der Sammler, der auf Kristalladern Kristalle abbaut. In den Leveln kommen dazu: Frostturm ab Level 4 (bremst alle Ufos in Reichweite), Säurewerfer ab Level 6 (ätzt Panzerung weg) und Radarturm ab Level 8 (enttarnt Schatten, markierte Gegner nehmen mehr Schaden).
+- **Gegner:** Späher, Schwärmer, Panzer (gepanzert), Jäger (fliegen) und Mutterschiff. In den Leveln neu: Raser (sehr schnell), Koloss (dicke Panzerung), Schatten (getarnt, nur in Radarnähe sichtbar) und das Schlachtschiff, das unterwegs Raser absetzt.
+- **Festung:** 20 Leben. Jeder Gegner, der sie erreicht, kostet Leben (Mutterschiff 6, Koloss 3, Panzer 2, alle anderen 1). Erreicht das Schlachtschiff die Festung, ist das Level verloren.
 - **Kommandanten:** Vega (Orbitalschlag), Brix (Überladung) oder Nox (Frostwelle), jeweils mit einem passiven Bonus.
-- Nach jeder Welle wählt man 1 von 3 Verbesserungskarten. Nach Welle 20 geht es auf Wunsch im Endlosmodus weiter.
+- Nach jeder Welle wählt man 1 von 3 Verbesserungskarten.
 
 ## Projektaufbau
 
 - `index.html`: Oberfläche (HUD, Baumenü, Menüs) und Import-Map für Three.js
-- `game.js`: die gesamte Spiellogik
+- `game.js`: die gesamte Spiellogik, auch die Level (`LEVELS`)
 - `models/`: 3D-Modelle (GLB) und umgefärbte Texturen
 - `lib/`: Three.js r170 und benötigte Zusatzmodule
 - `fonts/`: Schriften Barlow und Chakra Petch

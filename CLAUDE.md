@@ -1,6 +1,6 @@
 # Dünenwacht – Projektnotizen für Claude Code
 
-3D-Tower-Defense im Browser mit Three.js r170. Die Stimmung ist an Tower Dominion (Steam) angelehnt, die Umsetzung ist aber eigenständig. Die 3D-Modelle stammen aus dem Kenney Tower Defense Kit 2.0 (CC0) und sind umgefärbt: Wüste, blaue Türme, rote UFOs.
+3D-Tower-Defense als installierbare Handy-App (Web-App) mit Three.js r170. Krigu will nicht, dass es «Browserspiel» genannt wird. Die Stimmung ist an Tower Dominion (Steam) angelehnt, die Umsetzung ist aber eigenständig. Die 3D-Modelle stammen aus dem Kenney Tower Defense Kit 2.0 (CC0) und sind umgefärbt: Wüste, blaue Türme, rote UFOs.
 
 ## Zusammenarbeit mit Krigu
 
@@ -31,36 +31,45 @@ python3 -m http.server 8000
 ```
 
 - `?noauto` an der URL schaltet die automatische Grafikreduktion aus (praktisch für Tests).
-- `window.__dw` ist ein Debug-Zugang in der Browser-Konsole (G = Spielzustand, startWave, spawnEnemy, openSheet, update, useAbility, startPlace, movePlace, confirmPlace, losClear, sellValue, findTarget, …).
+- `window.__dw` ist ein Debug-Zugang in der Browser-Konsole (G = Spielzustand, startWave, spawnEnemy, openSheet, update, useAbility, startPlace, movePlace, confirmPlace, losClear, sellValue, findTarget, LEVELS, levelWave, startGame, mainMenu, mapScreen, saveGame, loadGame, prog, setStars, …).
+- Balance-Test: Ein Bot-Skript (Playwright) ruft `__dw.update()` direkt in einer Schleife auf (mit `G.paused = true`, damit `frame()` nicht mitsimuliert), baut mit `startPlace`/`confirmPlace`, erhöht Plateaus über den Knopf im Baumenü und wählt Karten per Klick.
 
 ## Aufbau
 
-- `index.html`: HUD, Bottom-Sheet zum Bauen, Menüs (CSS und HTML) und die Import-Map für Three.js.
+- `index.html`: HUD, Bauleiste `#sheet`, Menüs, Hauptmenü, Landkarte und Level-Fenster (CSS und HTML) und die Import-Map für Three.js.
 - `game.js`: die ganze Spiellogik, in Abschnitte gegliedert:
-  - Daten: `TOWERS`, `ENEMIES`, `CMDRS` (Kommandanten), `CARDS` (Verbesserungskarten), `makeWave()`, `hpMul()`, `DIFF`
+  - Daten: `TOWERS` (mit `short` für die Leiste, `tex` für umgefärbte Variante, `unlock` = ab welchem Level), `COMBAT`, `towerOk()`, `ENEMIES` (mit `tex`, `stealth`, `final`, `spawns`), `CMDRS` (Kommandanten), `CARDS` (Verbesserungskarten, `tw` = nur wenn dieser Turm verfügbar), `makeWave()`, `hpMul()`, `DIFF`
+  - Level: `LEVELS` (10 Wüsten-Level: `name`, `waves`, `off` = Wellen-Versatz für die Gegnerstärke, `cr` = Startkristalle, `pool` = erlaubte Gegner, `intro` = neuer Gegner in Welle 2, `boss` in der letzten Welle, `seed`, `text`, `map` mit 15 Zeilen aus `S` Portal, `B` Festung, `r` Felsen, `c` Kristallader, `1`/`2` Plateau, `.` Sand), `levelWave(L, n)` (wenige feste Regeln), `effWave()` = Welle + `off`, `levelMap()`. Portal und Festung können je Level in einer anderen Spalte stehen: `SPAWN`/`BASE` sind `let`, gesetzt mit `setSpawnBase()`.
+  - Sterne: `STARS` (Leicht 1, Normal 2, Schwer 3), `GATE = {6: 7, 10: 15}` (benötigte Sterne), `prog()`, `starSum()`, `lvOpen()`, `setStars()`; gespeichert in `dw_prog` als `{wueste: [10 Zahlen]}`.
   - Renderer, Szene, Licht, Nachbearbeitung (Bloom, Tilt-Shift), Grafikstufen `QUAL`
   - Partikel und Effekte: `PSystem`, `debris`, `ring`, `bolt`, `tracer`, `boom`, `dust`
   - Ton: WebAudio-Synthese in `sfx()`, keine Audiodateien
   - Laden: `MODELS`, `prep()` (fügt die Teile eines Modells zusammen und weist Materialien zu)
   - Karte: `genMap()`, Feldtypen `g` Sand, `p` Plateau, `r` Felsen, `c` Kristallader, `s` Portal, `b` Festung; jedes Feld hat `lv` (Plateau-Stufe 0–3) und `paid` (selbst bezahlte Stufen); `bfs()` Abstandsfeld zur Festung, `flowNext()`, `routeList()`, `computeRoad()`, `rebuildTerrain()` und `putColumn()` (InstancedMesh, Plateaus als gestapelte Stufen), Höhen in `HL`
   - Sichtlinie: `losClear()` und `updateMaxLv()`
-  - Türme: `towerModel()`, `tStats()`, `findTarget()` (mit Sichtlinie), `fire()`
-  - Gegner: `spawnEnemy()`, `updateEnemy()`, `hurt()`, `kill()`, `leak()`
-  - Wellen: `startWave()`, `waveDone()`, `showCards()`
+  - Türme: `towerModel()`, `towerMat()`, `tStats()` (auch `slow`, `corrode`), `findTarget()` (mit Sichtlinie, getarnte Gegner nur mit `revealT > 0`), `fire()`, `frostPulse()`, `radarScan()`, `slowDown()` (der stärkste Bremseffekt zählt)
+  - Gegner: `spawnEnemy(type, from)` (`from` = Boss, der Raser absetzt), `updateEnemy()`, `hurt()` (Panzerung minus Säure `e.corr` minus Karte, Radar-Markierung `G.mods.mark`), `kill()`, `leak()`
+  - Wellen: `startWave()` (speichert vorher), `waveDone()` (Sieg bei `G.maxWave`), `showCards()` (`G.cardsDue`, damit die Kartenwahl auch nach dem Laden kommt)
+  - Menüs: `openModal()` (Fenster über dem Spiel), `openScreen()` (ganzer Bildschirm, `#modal.scr`, dann wird die 3D-Szene nicht gezeichnet), `mainMenu()`, `mapScreen()` (SVG-Landkarte `MAP_ART`, Stationen `MAP_PTS` in Prozent, Weg `roadPath()`), `levelDialog(n)` (n = 0 freies Spiel), `startGame()`, `pauseMenu()`, `gameOver()`, `victory()` (Sterne)
+  - Speichern: `saveGame()` (nur in der Bauphase, nicht im Tutorial; vor jeder Welle, beim Verlassen, bei `pagehide`), `loadGame()`, `clearSave()`; ein Speicherplatz `dw_save`. Bei Sieg oder Niederlage wird er gelöscht.
   - Einstellungen: `settingsMenu()` (Musik `SET.musOn`/`SET.musVol`, Geräusche `SND.on`/`SND.vol`, Vibration `SET.vib` über `vib()`, nur wenn `canVib`)
   - Musik: `MUSIC` (Listen `menu`, `build`, `wave` mit Pfaden in `music/`; bisher nur `music/menu-1.mp3` von Krigu, Metadaten entfernt), `musMood()`, `musSync()`. Läuft über WebAudio (Lautstärke auf dem iPhone), startet erst nach dem ersten Antippen. Fehlt eine Liste, laufen die Menü-Lieder weiter. Der Service Worker liefert Musik ohne Netz stückweise (Range) aus dem Speicher.
   - Info-Fenster: `TIPS` und `showTip()`, erscheinen beim Antippen der Anzeigen oben.
   - Zurück-Taste (Android): `armBack()` legt zwei Einträge im Verlauf an (nur nach einem Antippen, sonst überspringt Chrome sie), `handleBack()` schließt der Reihe nach Info-Fenster, Zielwahl, Fenster (Knopf mit `data-back`), Bauvorschau, Baumenü, sonst öffnet es die Pause.
   - Tutorial: `tutMap()` (feste Übungskarte), `TUT_STEPS` (Schritte mit Text, blinkenden Feldern `mk`, leuchtenden Knöpfen `hl`, erlaubten Feldern `tap` und Aktionen `act`), `tutStart()`, `tutTick()` (läuft jedes Bild), `tutFinish()`. `G.tut` markiert den Übungseinsatz (Übungswelle mit 4 Spähern). Gespeichert wird nur `dw_tutDone`.
-  - Bedienung: `openSheet()`, Bauvorschau `startPlace()` / `movePlace()` / `renderPlace()` / `confirmPlace()` / `cancelPlace()`, Reichweitenanzeige `showRange()`, `sellValue()`, der Klick-Handler (build, pok, pcancel, raise, lower, upgrade, sell), HUD, Menüs
+  - Bauleiste: `setSheet()` (zeichnet nur neu, wenn sich das HTML ändert, und behält die Wischposition), `barHtml()` (alle freigeschalteten Türme nebeneinander, dazu Plateau/Erhöhen/Absenken; auf einem Feld der Route steht «Plateau» vorne), `statItems()`, `openSheet()`, Bauvorschau `startPlace()` / `movePlace()` / `renderPlace()` / `confirmPlace()` / `cancelPlace()`, `addTower()` (Bauen und Laden), Reichweitenanzeige `showRange()`, `sellValue()`, der Klick-Handler (build, pok, pcancel, raise, lower, upgrade, sell), HUD
   - Hauptschleife: `frame()` und `update()`
 - `lib/`: Three.js r170 (MIT-Lizenz) und die benötigten Zusatzmodule
-- `models/`: GLB-Modelle; `Textures/desert.png`, `tower.png` und `enemy.png` sind umgefärbte Versionen von `colormap.png`
+- `models/`: GLB-Modelle; `Textures/desert.png`, `tower.png` und `enemy.png` sind umgefärbte Versionen von `colormap.png`. Dazu Varianten für die neuen Türme (`tower-frost/-saeure/-radar.png`) und Gegner (`enemy-gelb/-stahl/-violett/-boss.png`), geladen in `MAT.tv` und `MAT.ev`.
 - `tools/recolor.py`: erzeugt die umgefärbten Texturen neu (braucht Pillow: `pip install pillow`)
 
 ## Spielregeln (Stand jetzt)
 
-- Spielfeld 9 × 15 Felder, Portal oben, Festung unten. Jede Karte hat 12 Felsen, 4 Kristalladern und 2 Gruppen natürlicher Plateaus (je 2–3 Felder, Stufe 1). Felsen und Kristalladern lassen sich nicht verändern.
+- Hauptmenü: Fortsetzen (nur mit Speicherstand), Spielen (Landkarte), Freies Spiel, Zahnrad. Landkarte: 10 Stationen an einem Weg, Level 5 (Mutterschiff) und 10 (Schlachtschiff) als Boss-Stationen. Vor dem Start ein Fenster mit Schwierigkeit (= Sterne) und Kommandant.
+- Level (Stand 2026-12-10, Krigu testet noch): Wellen 8, 9, 9, 10, 10, 11, 12, 13, 14, 15. Neue Gegner und Türme: Level 2 Panzer, Level 3 Jäger, Level 4 Raser + Frostturm, Level 5 Mutterschiff als Boss, Level 6 Koloss + Säurewerfer, Level 7 Mutterschiff alle 5 Wellen, Level 8 Schatten + Radarturm, Level 10 Schlachtschiff (Endgegner, setzt alle 7 s 3 Raser ab, erreicht es die Festung, ist alles verloren).
+- Balance-Prüfung mit Bot (2026-12-10, nach Anpassung von Level 8–10): Leicht alle 10 Level klar geschafft, Normal alle 10 geschafft (auch ohne Plateau-Umwege), Schwer Level 1–7 geschafft, 8–10 verloren. Stellschrauben: `off`, `cr` und `waves` pro Level, Anzahl in `levelWave()`.
+- Freies Spiel = der ursprüngliche Modus: Zufallskarte, nur die vier Grundtürme und die alten Gegner, 20 Wellen, danach endlos.
+- Spielfeld 9 × 15 Felder, Portal oben, Festung unten. Im freien Spiel hat jede Karte 12 Felsen, 4 Kristalladern und 2 Gruppen natürlicher Plateaus (je 2–3 Felder, Stufe 1). In den Leveln sind die Karten fest. Felsen und Kristalladern lassen sich nicht verändern.
 - Bodengegner folgen dem kürzesten Weg zur Festung (die markierte Route). Der Weg darf nie ganz versperrt werden.
 - Umleiten geht nur mit Plateaus: Türme dürfen nicht auf ein Feld der aktuellen Route gebaut werden, neben die Route schon (auf Sand oder Plateaus). Ein Turm auf Sand blockiert sein Feld, ändert die aktuelle Route aber nie.
 - Plateaus: bis zu 3 Stufen (Oberkanten 0.9 / 1.4 / 1.9). Jede Stufe kostet 1 Terraform-Ladung und 10 Kristalle. Start mit 5 Ladungen, pro Welle 2 dazu.
@@ -69,33 +78,35 @@ python3 -m http.server 8000
   - Türme auf Plateaus: Stufe 1 +30 % Reichweite, jede weitere Stufe +15 % (Stufe 2 +45 %, Stufe 3 +60 %). Die Karte „Höhenvorteil“ gibt zusätzlich +15 % Reichweite und Schaden auf jedem Plateau.
 - Sichtlinie: Ein Plateau, das höher ist als der Standplatz eines Turms, verdeckt alles dahinter. Das gilt nur für Bodenziele, Flieger sind immer sichtbar. Gleich hohe oder tiefere Felder verdecken nichts.
 - Reichweitenanzeige (Kreis am Boden): blaue Fläche und blauer Rand = trifft; rote Fläche = Bodenziele verdeckt. Der Rand ist dort rot gestrichelt, wenn der Turm Flieger treffen kann, und offen bei der Kanone (trifft dort nichts).
-- Turmbau mit Vorschau: Turm im Baumenü wählen, dann erscheint ein halbdurchsichtiger Turm mit Reichweite. Antippen eines anderen Feldes verschiebt die Vorschau. Gebaut und bezahlt wird erst mit dem Haken, das Kreuz bricht ab.
-- Türme: Speerwerfer 50, Kanone 80 (nur Bodenziele, Flächenschaden), Gatling 100, Teslaturm 130 (Kettenblitz). Stufe 2 und 3 kosten 90 % und 150 % des Grundpreises.
+- Turmbau mit Vorschau: Feld antippen, in der Leiste einen Turm wählen, dann erscheint ein halbdurchsichtiger Turm mit Reichweite und darunter Beschreibung und Werte. Ein anderer Turm in der Leiste wechselt die Vorschau, derselbe nochmal hebt sie auf. Antippen eines anderen Feldes verschiebt die Vorschau. Gebaut und bezahlt wird erst mit «✓ Bauen», das Kreuz bricht ab.
+- Türme: Speerwerfer 50, Kanone 80 (nur Bodenziele, Flächenschaden), Gatling 100, Teslaturm 130 (Kettenblitz). Nur in Leveln: Frostturm 90 (Kältepuls, bremst alle Ufos in Reichweite um 45 %, ab Level 4), Säurewerfer 110 (Bodenziele, ätzt 2 Panzerung pro Treffer weg, ab Level 6), Radarturm 70 (kein Schaden, enttarnt Schatten und markiert Gegner für +10 % Schaden, ab Level 8). Stufe 2 und 3 kosten 90 % und 150 % des Grundpreises.
 - Verkauf: Alles, was in der laufenden Bauphase (seit dem letzten Wellenstart) in einen Turm investiert wurde, gibt es zu 100 % zurück, den Rest zu 70 %. Wer während einer Welle baut, bekommt 70 %.
-- Festung: 20 Leben. Gegner greifen nicht an, sondern kosten Leben, wenn sie die Festung erreichen (Mutterschiff 6, Panzer 2, alle anderen 1).
+- Festung: 20 Leben. Gegner greifen nicht an, sondern kosten Leben, wenn sie die Festung erreichen (Mutterschiff 6, Koloss 3, Panzer 2, Schlachtschiff alle, alle anderen 1).
 - Sammler (75) nur auf Kristalladern, bringt nach jeder Welle Kristalle.
-- Gegner: Späher, Schwärmer, Panzer (mit Panzerung), Jäger (Flieger, fliegt direkt zur Festung), Mutterschiff (Boss alle 5 Wellen).
+- Gegner: Späher, Schwärmer, Panzer (mit Panzerung), Jäger (Flieger, fliegt direkt zur Festung), Mutterschiff (Boss alle 5 Wellen). Nur in Leveln: Raser (sehr schnell), Koloss (Panzerung 12), Schatten (getarnt, nur in Radar-Reichweite treffbar), Schlachtschiff (Endgegner).
 - Lebenspunkte der Gegner wachsen mit `hpMul(n) = 1 + 0.22·(n−1) + 0.017·(n−1)²`, dazu die Schwierigkeit Leicht, Normal oder Schwer.
-- 20 Wellen, danach Endlosmodus. Nach jeder Welle wählt man 1 von 3 Verbesserungskarten.
+- Level: feste Wellenzahl. Freies Spiel: 20 Wellen, danach Endlosmodus. Nach jeder Welle wählt man 1 von 3 Verbesserungskarten.
 - Kommandanten: Vega (Orbitalschlag), Brix (Überladung), Nox (Frostwelle), jeweils mit einem passiven Bonus.
-- Tutorial: Beim ersten «Einsatz starten» kommt ein Tutorial auf einer festen Übungskarte (20 kurze Schritte, rund 2 Minuten, inklusive Leben der Festung und der Fähigkeit des gewählten Kommandanten, die man in der Übungswelle ausprobiert). Während des Tutorials ist nur der gerade erklärte Schritt erlaubt. «Überspringen» oder «Los geht’s» startet direkt den richtigen Einsatz. Wiederholen über das Zahnrad im Startmenü.
-- Einstellungen: Zahnrad im Startmenü, «Einstellungen» im Pausenmenü. Die Grafik-Auswahl steht nur noch dort (Krigu: vorerst so lassen, «Niedrig» sieht für ihn fast besser aus als «Hoch»).
-- Pausenmenü: Weiter, Einstellungen, Einsatz beenden (mit Rückfrage durch zweites Antippen).
+- Tutorial: Beim allerersten Start (Level oder freies Spiel) kommt ein Tutorial auf einer festen Übungskarte (20 kurze Schritte, rund 2 Minuten, inklusive Leben der Festung und der Fähigkeit des gewählten Kommandanten, die man in der Übungswelle ausprobiert). Während des Tutorials ist nur der gerade erklärte Schritt erlaubt. «Überspringen» oder «Los geht’s» startet danach das gewählte Level (`TUT.after`). Wiederholen über das Zahnrad im Hauptmenü, dann geht es danach zurück ins Hauptmenü.
+- Einstellungen: Zahnrad im Hauptmenü, «Einstellungen» im Pausenmenü. Die Grafik-Auswahl steht nur noch dort (Krigu: vorerst so lassen, «Niedrig» sieht für ihn fast besser aus als «Hoch»).
+- Pausenmenü: Weiter, Einstellungen, Zum Hauptmenü (in der Bauphase wird gespeichert; während einer Welle mit Rückfrage durch zweites Antippen, die Welle geht verloren).
 
 ## Offene Wünsche von Krigu (noch NICHT umsetzen, Krigu entscheidet)
 
 - Festung eventuell mit Lebenspunkten (HP) statt 20 Leben. Noch nicht entschieden.
 - Reichweite eventuell als leuchtende oder umrandete Felder statt als Kreis anzeigen. Geschmackssache, vorerst bleibt der Kreis.
-- Baumenü kleiner machen (Krigus Wunsch vom 2026-12-09, das Bottom-Sheet verdeckt auf dem Handy fast das ganze Spielfeld). Vorschlag: schmale Leiste über Fähigkeit und Wellenknopf mit allen Türmen nebeneinander (seitlich wischbar), nach der Wahl eine kurze Zeile mit Beschreibung, Werten und ✓/✕, bei bestehenden Türmen Ausbauen/Verkaufen. Noch nicht freigegeben.
+- Baumenü: Die Leiste ist seit 2026-12-10 umgesetzt (Krigu: «könnte wieder etwas zu groß sein, wir versuchen es»). Rückmeldung abwarten.
 - Hintergrundmusik: Krigu macht eigene Lieder mit Suno (bezahltes Abo), Retro-Spielmusik, kein Elektro. Weitere Lieder (auch für Bauphase und Welle) folgen.
-- Klassisches Hauptmenü (Wunsch vom 2026-12-09): Startbild als Hintergrund, Menümusik, Knöpfe wie Spiel fortsetzen (braucht Speicherstand), Neues Spiel, Einstellungen. «Spiel beenden» geht in einer Web-App nicht per Knopf. Noch nicht freigegeben.
+- Hauptmenü, Landkarte, Level, Sterne und Speicherstand sind seit 2026-12-10 umgesetzt. Krigu testet. Offen: ob «Freies Spiel» bleiben soll, ein Hintergrundbild für die Landkarte (eventuell von Krigu mit Gemini).
+- Weitere Länder (Wald, Eis, Feuer) mit je 10 Leveln, eventuell mit eigenen Gegnern und Türmen; danach Länderauswahl im Hauptmenü. Später.
+- Bestwerte und Statistiken: eventuell später.
+- Die Knöpfe für Fähigkeit und Welle gefallen Krigu optisch nicht. Später überarbeiten.
 - Grafik: Krigu ist unsicher, ob Grafikstufen nötig sind; «Hoch» wirkt durch Leuchten (Bloom) und Miniatur-Unschärfe (Tilt-Shift) dunstiger als «Niedrig». Vorerst bleibt es so.
-- Verschiedene Level oder Kartentypen. Bisher erzeugt jeder Einsatz eine zufällige Karte.
 - Graben unter Sandniveau ist ausdrücklich nicht gewünscht.
 - Weitere Änderungen an den Spielregeln folgen.
 
 ## Bekannte Punkte
 
 - Auf echten Handys ist die Leistung noch nicht getestet, getestet wurde nur mit Software-Rendering. Bei unter 28 FPS schaltet das Spiel die Grafik automatisch herunter.
-- Die Balance wurde mit einem einfachen Bot geprüft: Wer den Weg nicht mit Plateaus verlängert, bekommt ab etwa Welle 14 Probleme. Das war vor den Plateau-Stufen, der Sichtlinie, dem Bauverbot auf der Route und den zusätzlichen Felsen; seither nicht neu geprüft.
+- Die Balance der Level wurde am 2026-12-10 mit einem einfachen Bot geprüft (siehe Spielregeln). Das freie Spiel wurde seit den Plateau-Stufen, der Sichtlinie und dem Bauverbot auf der Route nicht neu geprüft.
 - Für eine Veröffentlichung als claude.ai-Artifact müssen die `.glb`-Dateien in eine JavaScript-Datei (Base64) verpackt werden, weil der Artifact-Server keine `.glb` ausliefert.

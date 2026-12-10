@@ -73,4 +73,23 @@ recolor({
     (1, 6): ('#ff4fa0', '#ff4fa0'),
     (1, 7): ('#ff4fa0', '#c23a8a'),
 }, 'enemy.png', darken_rest={(3, 8): 0.62, (3, 9): 0.62, (3, 12): 0.66, (3, 13): 0.66, (3, 10): 0.7, (3, 11): 0.7})
+# Varianten für neue Gegner (Raser gelb, Koloss stahlgrau, Schatten violett, Schlachtschiff dunkel mit Gold)
+ENEMY_SW = [(1, 4), (1, 5), (3, 2), (3, 3), (1, 6), (1, 7)]
+DARK = {(3, 8): 0.62, (3, 9): 0.62, (3, 12): 0.66, (3, 13): 0.66, (3, 10): 0.7, (3, 11): 0.7}
+for name, a, b, c in [
+    ('enemy-gelb.png', ('#ffb52e', '#f0a020'), ('#ffb52e', '#b8650f'), ('#fff07a', '#ffd040')),
+    ('enemy-stahl.png', ('#8592a6', '#7a879b'), ('#8592a6', '#3c4657'), ('#ff8a3d', '#ff6a1a')),
+    ('enemy-violett.png', ('#8a5cff', '#7a4cf0'), ('#8a5cff', '#3b1d8f'), ('#d2a0ff', '#b070ff')),
+    ('enemy-boss.png', ('#3a2d4a', '#33283f'), ('#3a2d4a', '#140d1c'), ('#ffcf4a', '#ffb020')),
+]:
+    recolor({(1, 4): a, (1, 5): b, (3, 2): a, (3, 3): c, (1, 6): c, (1, 7): c}, name, darken_rest=DARK)
+
+# Varianten für neue Türme (Frost eisblau, Säure grün, Radar gold), Holz wie bei den blauen Türmen
+WOOD = {(2, 0): ('#d9a066', '#cf955c'), (2, 1): ('#d39a60', '#a06a3c')}
+for name, a, b in [
+    ('tower-frost.png', ('#bfe6ff', '#a8dcff'), ('#bfe6ff', '#5ea8d8')),
+    ('tower-saeure.png', ('#5fcf6e', '#4cbf5c'), ('#5fcf6e', '#26803a')),
+    ('tower-radar.png', ('#f0c04a', '#e3b03c'), ('#f0c04a', '#9a6a14')),
+]:
+    recolor({(2, 12): a, (2, 13): b, (2, 14): a, (2, 15): b, (1, 4): a, (1, 5): b, (3, 2): a, (3, 3): a, **WOOD}, name)
 print('ok')

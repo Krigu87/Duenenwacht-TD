@@ -21,7 +21,9 @@ const rnd = (a = 0, b = 1) => a + Math.random() * (b - a);
 
 // ---------------------------------------------------------------- Spielfeld
 const W = 9, H = 15, N = W * H, INF = 30000, CXI = (W - 1) / 2;
-const SPAWN = CXI, BASE = (H - 1) * W + CXI;
+// Portal (oberste Reihe) und Festung (unterste Reihe); in den Leveln an anderen Spalten möglich
+let SPAWN = CXI, BASE = (H - 1) * W + CXI;
+function setSpawnBase(sx, bx) { SPAWN = sx; BASE = (H - 1) * W + bx; }
 const GY = 0.2, PSC = 4.5, PY = GY * PSC, TS = 0.78;
 // Plateau-Stufen: Oberkante je Stufe (0 = Sand). Höchstens 3 Stufen.
 const MAXLV = 3, HL = [GY, PY, PY + 0.5, PY + 1.0];
@@ -37,19 +39,30 @@ const GEAR_SVG = (() => {
 })();
 
 const TOWERS = {
-  speer: { name: 'Speerwerfer', cost: 50, dmg: 15, rate: 1.15, range: 3.1, air: true, ground: true, weapon: 'weapon-ballista', ws: 1.25, pieces: ['tower-square-bottom-a', 'tower-square-middle-a', 'tower-square-top-a'], desc: 'Schnell, trifft auch Flieger' },
+  speer: { name: 'Speerwerfer', short: 'Speer', cost: 50, dmg: 15, rate: 1.15, range: 3.1, air: true, ground: true, weapon: 'weapon-ballista', ws: 1.25, pieces: ['tower-square-bottom-a', 'tower-square-middle-a', 'tower-square-top-a'], desc: 'Schnell, trifft auch Flieger' },
   kanone: { name: 'Kanone', cost: 80, dmg: 30, rate: 0.6, range: 2.8, splash: 1.05, air: false, ground: true, weapon: 'weapon-cannon', ws: 1.25, pieces: ['tower-round-bottom-a', 'tower-round-middle-a', 'tower-round-top-a'], desc: 'Flächenschaden, nur Bodenziele' },
   gatling: { name: 'Gatling', cost: 100, dmg: 6.5, rate: 6, range: 2.35, air: true, ground: true, weapon: 'weapon-turret', ws: 1.3, pieces: ['tower-square-bottom-b', 'tower-square-middle-b', 'tower-square-top-b'], desc: 'Dauerfeuer auf kurze Distanz' },
-  tesla: { name: 'Teslaturm', cost: 130, dmg: 24, rate: 0.8, range: 2.6, chain: 3, air: true, ground: true, weapon: 'tower-round-crystals', ws: 0.7, pieces: ['tower-round-bottom-c', 'tower-round-middle-c', 'tower-round-top-c'], desc: 'Blitz springt auf mehrere Gegner' },
+  tesla: { name: 'Teslaturm', short: 'Tesla', cost: 130, dmg: 24, rate: 0.8, range: 2.6, chain: 3, air: true, ground: true, weapon: 'tower-round-crystals', ws: 0.7, pieces: ['tower-round-bottom-c', 'tower-round-middle-c', 'tower-round-top-c'], desc: 'Blitz springt auf mehrere Gegner' },
   sammler: { name: 'Sammler', cost: 75, yield: 25, eco: true, weapon: 'tower-round-crystals', ws: 0.8, pieces: ['tower-round-bottom-b', 'tower-round-middle-b', 'tower-round-top-b'], desc: 'Baut Kristalle ab, Ertrag nach jeder Welle' },
+  // Neue Türme, werden in den Leveln freigeschaltet (unlock = Level-Nummer). Im freien Spiel gibt es sie nicht.
+  frost: { name: 'Frostturm', short: 'Frost', cost: 90, dmg: 4, rate: 0.7, range: 2.2, slow: 0.45, slowT: 2, pulse: true, air: true, ground: true, weapon: 'tower-round-crystals', ws: 0.72, tex: 'frost', pieces: ['tower-round-bottom-a', 'tower-round-middle-a', 'tower-round-top-a'], desc: 'Bremst alle Ufos in Reichweite', unlock: 4 },
+  saeure: { name: 'Säurewerfer', short: 'Säure', cost: 110, dmg: 10, rate: 0.9, range: 2.7, splash: 0.7, corrode: 2, air: false, ground: true, weapon: 'weapon-cannon', ws: 1.05, tex: 'saeure', pieces: ['tower-square-bottom-c', 'tower-square-middle-c', 'tower-square-top-c'], desc: 'Ätzt Panzerung weg, nur Bodenziele', unlock: 6 },
+  radar: { name: 'Radarturm', short: 'Radar', cost: 70, dmg: 0, rate: 0, range: 3.3, reveal: true, air: true, ground: true, weapon: 'tower-round-roof-a', ws: 1, tex: 'radar', pieces: ['tower-round-bottom-b', 'tower-round-middle-b', 'tower-round-top-b'], desc: 'Enttarnt Schatten-Ufos, markierte Gegner nehmen mehr Schaden', unlock: 8 },
 };
-const COMBAT = ['speer', 'kanone', 'gatling', 'tesla'];
+const COMBAT = ['speer', 'kanone', 'gatling', 'tesla', 'frost', 'saeure', 'radar'];
+// Im freien Spiel und im Tutorial gibt es nur die ursprünglichen Türme, in den Leveln kommen neue dazu
+const towerOk = (k) => !TOWERS[k].unlock || (G.level > 0 && G.level >= TOWERS[k].unlock);
 const ENEMIES = {
   spaeher: { name: 'Späher', model: 'enemy-ufo-a', scale: 0.5, hp: 40, speed: 1.05, reward: 4, dmg: 1 },
   schwarm: { name: 'Schwärmer', model: 'enemy-ufo-b', scale: 0.36, hp: 15, speed: 1.75, reward: 2, dmg: 1 },
   panzer: { name: 'Panzer', model: 'enemy-ufo-c', scale: 0.66, hp: 170, speed: 0.6, reward: 10, dmg: 2, armor: 4 },
   jaeger: { name: 'Jäger', model: 'enemy-ufo-d', scale: 0.46, hp: 55, speed: 0.95, reward: 6, dmg: 1, air: true },
   mutter: { name: 'Mutterschiff', model: 'enemy-ufo-a-weapon', scale: 1.0, hp: 720, speed: 0.42, reward: 90, dmg: 6, armor: 5, boss: true },
+  // Neue Gegner in den Leveln, jeweils mit einem passenden neuen Turm
+  raser: { name: 'Raser', model: 'enemy-ufo-b', scale: 0.42, hp: 30, speed: 2.2, reward: 3, dmg: 1, tex: 'gelb' },
+  koloss: { name: 'Koloss', model: 'enemy-ufo-c', scale: 0.84, hp: 340, speed: 0.48, reward: 16, dmg: 3, armor: 12, tex: 'stahl' },
+  schatten: { name: 'Schatten', model: 'enemy-ufo-a', scale: 0.52, hp: 80, speed: 1.0, reward: 8, dmg: 1, stealth: true, tex: 'violett' },
+  endboss: { name: 'Schlachtschiff', model: 'enemy-ufo-a-weapon', scale: 1.45, hp: 3200, speed: 0.3, reward: 250, dmg: 99, armor: 8, boss: true, final: true, spawns: { t: 'raser', c: 3, every: 7 }, tex: 'boss' },
 };
 const CMDRS = {
   vega: { name: 'Kommandantin Vega', em: 'V', col: '#ffc552', ab: 'Orbitalschlag', cd: 40, desc: 'Fähigkeit: Orbitalschlag auf ein Feld deiner Wahl, großer Flächenschaden.', passive: 'Passiv: Speerwerfer +20 % Schaden.' },
@@ -74,10 +87,69 @@ const CARDS = [
   { id: 'mine', tag: 'Wirtschaft', tc: 't-eco', t: 'Tiefbohrung', d: 'Sammler liefern 50 % mehr.', f: (m) => { m.mine *= 1.5; } },
   { id: 'repair', tag: 'Basis', tc: 't-base', t: 'Notreparatur', d: 'Die Basis erhält 6 Leben zurück.', f: () => { G.lives += 6; G.maxLives = Math.max(G.maxLives, G.lives); } },
   { id: 'cd', tag: 'Kommandant', t: 'Kurzer Draht', d: 'Die Fähigkeit lädt 30 % schneller.', f: (m) => { m.cd *= 0.7; } },
+  { id: 'frost', tag: 'Frost', tc: 't-speer', tw: 'frost', t: 'Permafrost', d: 'Frosttürme bremsen 15 % stärker.', f: (m) => { m.frostX += 0.15; } },
+  { id: 'acid', tag: 'Säure', tc: 't-speer', tw: 'saeure', t: 'Konzentrat', d: 'Säurewerfer ätzen 1 Panzerung mehr weg.', f: (m) => { m.corr += 1; } },
+  { id: 'mark', tag: 'Radar', tc: 't-speer', tw: 'radar', t: 'Zielerfassung', d: 'Vom Radar markierte Gegner nehmen 10 % mehr Schaden.', f: (m) => { m.mark += 0.1; } },
 ];
+
+// ---------------------------------------------------------------- Level (Land 1: Wüste)
+// Jedes Level hat eine feste Karte (S Portal, B Festung, r Felsen, c Kristallader, 1/2 Plateau-Stufe, . Sand),
+// eine feste Zahl Wellen und erlaubte Gegner. off macht die Gegner zäher (Welle n zählt wie Welle n + off).
+const LEVELS = [
+  { name: 'Erster Kontakt', waves: 8, off: 0, cr: 250, pool: ['spaeher', 'schwarm'], seed: 101, text: 'Die ersten Späher erkunden die Wüste. Bau deine ersten Türme.',
+    map: ['....S....', '.........', '..r......', '.........', '......r..', '.c.......', '.........', '...r.....', '.......c.', '.........', '..1......', '.r....r..', '.........', '.........', '....B....'] },
+  { name: 'Felsengasse', waves: 9, off: 0, cr: 260, pool: ['spaeher', 'schwarm', 'panzer'], intro: 'panzer', seed: 202, text: 'Neu: <b>Panzer</b>. Sie halten viel aus und kosten 2 Leben.',
+    map: ['....S....', '.........', '.rr...rr.', '.........', '....r....', 'c........', '..r...r..', '.........', '....r...c', '.r.....r.', '....1....', '..r...r..', '.........', '.........', '....B....'] },
+  { name: 'Hochebene', waves: 9, off: 1, cr: 280, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger'], intro: 'jaeger', seed: 303, text: 'Neu: <b>Jäger</b>. Sie fliegen direkt zur Festung. Kanonen treffen sie nicht.',
+    map: ['..S......', '.........', '...11....', '.........', '.r.....r.', '.....1...', 'c....1...', '.........', '..r...r..', '.......c.', '.11......', '.........', '....r....', '.........', '......B..'] },
+  { name: 'Sandsturm', waves: 10, off: 2, cr: 300, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser'], intro: 'raser', seed: 404, text: 'Neu: <b>Raser</b>, sehr schnell. Neuer Turm: <b>Frostturm</b>, er bremst alle Ufos in seiner Nähe.',
+    map: ['.......S.', '.........', 'rrrr.....', '.........', '.c...rrrr', '.........', '.rrr.....', '.........', '.....rrr.', 'c........', '..1......', '....r..r.', '.........', '.........', '..B......'] },
+  { name: 'Das Mutterschiff', waves: 10, off: 2, cr: 320, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser'], boss: 'mutter', seed: 505, text: 'In der letzten Welle kommt ein <b>Mutterschiff</b>. Es hält enorm viel aus und kostet 6 Leben.',
+    map: ['....S....', '.........', '.1.....1.', '.........', '...r.r...', '.c.....c.', '.........', 'r...1...r', '.........', '...r.r...', '.........', '.1.....1.', '.........', '.........', '....B....'] },
+  { name: 'Stahlfeld', waves: 11, off: 3, cr: 340, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss'], intro: 'koloss', seed: 606, text: 'Neu: <b>Koloss</b> mit dicker Panzerung. Neuer Turm: <b>Säurewerfer</b>, er ätzt die Panzerung weg.',
+    map: ['.S.......', '.........', '...r.....', '.r...r...', '.....r.c.', '..1......', '.........', 'r..r...r.', '....1....', '.c.......', '.....r...', '..r....r.', '.........', '.........', '.......B.'] },
+  { name: 'Zwei Täler', waves: 12, off: 4, cr: 360, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss', 'mutter'], seed: 707, text: 'Alle bisherigen Gegner, mehr und zäher. Alle 5 Wellen ein Mutterschiff.',
+    map: ['....S....', '.........', '.r..r..r.', '.r.....r.', '.r..c..r.', '.........', '...111...', '.........', '.r.....r.', '.r..r..r.', '.c.....c.', '.........', '..r...r..', '.........', '....B....'] },
+  { name: 'Schattenschlucht', waves: 13, off: 3, cr: 420, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss', 'schatten', 'mutter'], intro: 'schatten', seed: 808, text: 'Neu: <b>Schatten</b>, getarnt. Türme sehen sie nur in der Nähe eines Radarturms. Neuer Turm: <b>Radarturm</b>.',
+    map: ['......S..', '.........', '..rr.....', '.......r.', '.c.r.....', '.....1...', 'r........', '...r...r.', '.....c...', '.1.......', '....r....', '.r....r..', '.........', '.........', '...B.....'] },
+  { name: 'Glutkessel', waves: 14, off: 3, cr: 450, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss', 'schatten', 'mutter'], seed: 909, text: 'Die letzte Prüfung vor dem Endgegner.',
+    map: ['..S......', '.........', '....rr...', '.r.......', '...1...c.', '.....r...', '.c.r.....', '.......r.', '..r..1...', '.........', '.r...r...', '....c..r.', '..1......', '.........', '.....B...'] },
+  { name: 'Letzte Bastion', waves: 15, off: 5, cr: 480, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss', 'schatten', 'mutter'], boss: 'endboss', seed: 1010, text: 'Das <b>Schlachtschiff</b> greift an. Erreicht es die Festung, ist alles verloren. Unterwegs setzt es Raser ab.',
+    map: ['....S....', '.........', '.r.r.r.r.', '.........', '.c..1..c.', '.........', 'r.r...r.r', '.........', '...1.1...', '.........', '.r.....r.', '.c.....c.', '..r...r..', '.........', '....B....'] },
+];
+// Sterne: Leicht 1, Normal 2, Schwer 3. Für manche Level braucht man genug Sterne (mit allem auf Normal reicht es immer).
+const STARS = { leicht: 1, normal: 2, schwer: 3 };
+const GATE = { 6: 7, 10: 15 };
+const prog = () => { const p = store.get('prog', {}); return Array.from({ length: LEVELS.length }, (_, k) => p.wueste?.[k] || 0); };
+const starSum = () => prog().reduce((a, b) => a + b, 0);
+const lvOpen = (n) => n === 1 || (prog()[n - 2] > 0 && starSum() >= (GATE[n] || 0));
+const lvReach = (n) => n === 1 || prog()[n - 2] > 0; // Vorgänger geschafft (dann fehlen höchstens Sterne)
+function setStars(n, st) { const p = store.get('prog', {}); const a = prog(); const old = a[n - 1]; a[n - 1] = Math.max(old, st); p.wueste = a; store.set('prog', p); return a[n - 1] > old; }
+
+// Wellen eines Levels: wenige feste Regeln, damit man sie leicht anpassen kann
+function levelWave(L, n) {
+  const e = n + L.off, has = (t) => L.pool.includes(t), last = n === L.waves, g = [];
+  if (L.intro && n === 2) { // Vorstellung des neuen Gegners
+    const c = { panzer: 3, jaeger: 4, raser: 8, koloss: 2, schatten: 4 }[L.intro];
+    return [{ t: 'spaeher', c: 5 + Math.round(e * 0.4), gap: 0.8 }, { t: L.intro, c, gap: L.intro === 'raser' ? 0.45 : 1.6, at: 3 }];
+  }
+  g.push({ t: 'spaeher', c: Math.round(6 + e * 0.55), gap: Math.max(0.38, 0.95 - e * 0.025) });
+  if (has('schwarm') && n % 2 === 0) g.push({ t: 'schwarm', c: 6 + Math.round(e * 0.8), gap: 0.35, at: 3 });
+  if (has('panzer') && n >= 3) g.push({ t: 'panzer', c: Math.max(1, Math.floor((e - 1) / 2.5)), gap: Math.max(1, 2.2 - e * 0.05), at: 4 });
+  if (has('jaeger') && n >= 3 && n % 3 !== 1) g.push({ t: 'jaeger', c: 2 + Math.floor(e / 3), gap: 1, at: 6 });
+  if (has('raser') && n >= 3 && n % 2 === 1) g.push({ t: 'raser', c: 4 + Math.round(e * 0.5), gap: 0.42, at: 5 });
+  if (has('koloss') && n >= 3 && n % 2 === 0) g.push({ t: 'koloss', c: Math.max(1, Math.floor(e / 6)), gap: 3, at: 7 });
+  if (has('schatten') && n >= 3 && n % 3 !== 0) g.push({ t: 'schatten', c: 2 + Math.floor(e / 3), gap: 1.1, at: 4 });
+  if (has('mutter') && n % 5 === 0 && !(last && L.boss)) g.push({ t: 'mutter', c: 1, gap: 6, at: 9 });
+  if (last && L.boss) g.push({ t: L.boss, c: 1, gap: 1, at: 10 });
+  return g;
+}
+const LV = () => (G.level ? LEVELS[G.level - 1] : null);
+const effWave = (n = G.wave) => n + (G.level ? LV().off : 0);
 
 function makeWave(n) {
   if (G.tut && n === 1) return [{ t: 'spaeher', c: 4, gap: 1.6 }]; // kurze Übungswelle
+  if (G.level) return levelWave(LV(), n);
   if (n === 1) return [{ t: 'spaeher', c: 8, gap: 1.1 }];
   if (n === 2) return [{ t: 'spaeher', c: 10, gap: 0.9 }, { t: 'schwarm', c: 6, gap: 0.45, at: 6 }];
   if (n === 3) return [{ t: 'schwarm', c: 16, gap: 0.4 }, { t: 'spaeher', c: 6, gap: 0.8, at: 4 }];
@@ -345,7 +417,7 @@ function noiz(dur, vol, type, f0, f1, delay = 0) {
 }
 function sfx(k) {
   if (!SND.ctx || !SND.on || SND.ctx.state !== 'running') return;
-  const now = performance.now(); const gap = { gat: 75, shot: 70, zap: 90, boom: 70, coin: 60, cannon: 90 }[k] || 30;
+  const now = performance.now(); const gap = { gat: 75, shot: 70, zap: 90, boom: 70, coin: 60, cannon: 90, chill: 150, acid: 90, splat: 90 }[k] || 30;
   if (now - (SND.last[k] || 0) < gap) return; SND.last[k] = now;
   try {
     switch (k) {
@@ -365,6 +437,9 @@ function sfx(k) {
       case 'deny': tone('square', 180, 160, 0.12, 0.06); break;
       case 'orbital': tone('sawtooth', 200, 2000, 0.8, 0.05); break;
       case 'frost': noiz(0.8, 0.15, 'highpass', 6000, 1500); tone('sine', 1800, 600, 0.6, 0.05); break;
+      case 'chill': tone('sine', 1500, 650, 0.2, 0.05); noiz(0.18, 0.05, 'highpass', 5000, 2500); break;
+      case 'acid': tone('sine', 380, 220, 0.12, 0.08); break;
+      case 'splat': noiz(0.16, 0.12, 'bandpass', 900, 300); break;
       case 'win': [523, 659, 784, 1046].forEach((f, i) => tone('triangle', f, f, 0.25, 0.12, i * 0.12)); break;
     }
   } catch { /* Ton ist optional */ }
@@ -442,9 +517,12 @@ function prep(name, gltf) {
 function mesh(name, mat) { const m = new THREE.Mesh(TPL[name].geo, mat || TPL[name].mat); m.castShadow = true; m.receiveShadow = true; return m; }
 
 async function loadAll() {
-  const [desert, tower, enemy, base] = await Promise.all(['desert.png', 'tower.png', 'enemy.png', 'colormap.png'].map(tex));
+  const EV = ['gelb', 'stahl', 'violett', 'boss'], TV = ['frost', 'saeure', 'radar'];
+  const [desert, tower, enemy, base, ...vars] = await Promise.all(['desert.png', 'tower.png', 'enemy.png', 'colormap.png', ...EV.map((k) => `enemy-${k}.png`), ...TV.map((k) => `tower-${k}.png`)].map(tex));
   const mk = (map, o = {}) => new THREE.MeshStandardMaterial({ map, roughness: 0.85, metalness: 0, ...o });
-  MAT = { desert: mk(desert), tower: mk(tower, { roughness: 0.62, metalness: 0.12 }), enemy: mk(enemy, { roughness: 0.4, metalness: 0.25 }), decor: mk(base) };
+  const tm = (t) => mk(t, { roughness: 0.62, metalness: 0.12 }), em = (t) => mk(t, { roughness: 0.4, metalness: 0.25 });
+  MAT = { desert: mk(desert), tower: tm(tower), enemy: em(enemy), decor: mk(base), ev: {}, tv: {} };
+  EV.forEach((k, j) => { MAT.ev[k] = em(vars[j]); }); TV.forEach((k, j) => { MAT.tv[k] = tm(vars[EV.length + j]); });
   const loader = new GLTFLoader(); let done = 0;
   await Promise.all(MODELS.map((n) => loader.loadAsync('models/' + n + '.glb').then((g) => {
     prep(n, g); done++; $('#ldBar').style.width = (done / MODELS.length * 100).toFixed(0) + '%';
@@ -482,14 +560,14 @@ function put(name, x, y, z, rot = 0, sy = 1, sxz = 1, tint = 1) {
 let cells = [];
 const G = {};
 function freshState(cmd, diff = 'normal') {
-  const m = { dmg: { speer: 1, kanone: 1, gatling: 1, tesla: 1 }, dmgAll: 1, range: 1, rate: 1, gatRate: 1, splash: 1, chain: 0, pierce: 0, pRange: 0.3, pDmg: 0, interest: 0, bounty: 0, mine: 1, cd: 1, upMul: 1, teslaSlow: false, plateauCost: 10 };
+  const m = { dmg: { speer: 1, kanone: 1, gatling: 1, tesla: 1 }, dmgAll: 1, range: 1, rate: 1, gatRate: 1, splash: 1, chain: 0, pierce: 0, pRange: 0.3, pDmg: 0, interest: 0, bounty: 0, mine: 1, cd: 1, upMul: 1, teslaSlow: false, plateauCost: 10, frostX: 0, corr: 0, mark: 0.1 };
   if (cmd === 'vega') m.dmg.speer *= 1.2;
   if (cmd === 'brix') m.upMul = 0.8;
   if (cmd === 'nox') m.chain += 1;
   return {
     state: 'build', cmd, diff, mods: m, crystals: 250 + DIFF[diff].cr, lives: 20, maxLives: 20, charges: 5, wave: 0, speed: G.speed || 1, paused: false,
     enemies: [], towers: [], shots: [], queue: [], waveT: 0, waveTotal: 0, kills: 0, sel: -1, arming: false,
-    tut: false, abilityCd: 0, overload: 0, frost: 0, dist: null, place: null, maxLv: 0, road: new Map(), roadList: [], rim: [], decor: [], usedCards: new Set(), endless: false, anims: [], seed: 0,
+    tut: false, level: 0, maxWave: 20, abilityCd: 0, overload: 0, frost: 0, dist: null, place: null, maxLv: 0, road: new Map(), roadList: [], rim: [], decor: [], usedCards: new Set(), endless: false, anims: [], seed: 0,
   };
 }
 
@@ -580,7 +658,7 @@ function genMap(seed) {
   for (let z = -4; z < H + 4; z++) for (let x = -4; x < W + 4; x++) {
     if (x >= 0 && x < W && z >= 0 && z < H) continue;
     const ring = Math.max(x < 0 ? -x : x >= W ? x - W + 1 : 0, z < 0 ? -z : z >= H ? z - H + 1 : 0);
-    const gate = Math.abs(x - CXI) <= 1 && (z < 0 || z >= H);
+    const gate = (z < 0 && Math.abs(x - ix(SPAWN)) <= 1) || (z >= H && Math.abs(x - ix(BASE)) <= 1);
     if (gate && ring <= 2) continue;
     const flat = ring === 1 && R() < 0.45;
     const base = [0, 1.6, 4.5, 7.5, 10][ring] || 10;
@@ -659,17 +737,23 @@ function buildLandmarks() {
 }
 
 // ---------------------------------------------------------------- Türme
+const towerMat = (type) => (TOWERS[type].tex ? MAT.tv[TOWERS[type].tex] : MAT.tower);
+const ORB_COL = { tesla: [1.6, 2.8, 4], sammler: [2.6, 1.4, 3.6], frost: [2.4, 3.2, 3.8] };
 function towerModel(type, level, mat) {
-  const d = TOWERS[type], g = new THREE.Group(); let y = 0;
+  const d = TOWERS[type], g = new THREE.Group(); let y = 0; mat = mat || towerMat(type);
   for (const p of d.pieces.slice(0, level)) { const m = mesh(p, mat); m.position.y = y; g.add(m); y += TPL[p].h - 0.03; }
   const head = new THREE.Group(); head.position.y = y; g.add(head);
   const w = mesh(d.weapon, mat); w.scale.setScalar(d.ws); head.add(w);
-  let orb = null;
-  if (type === 'tesla' || type === 'sammler') {
-    orb = new THREE.Mesh(new THREE.SphereGeometry(type === 'tesla' ? 0.13 : 0.1, 16, 12), new THREE.MeshBasicMaterial({ color: type === 'tesla' ? new THREE.Color(1.6, 2.8, 4) : new THREE.Color(2.6, 1.4, 3.6) }));
+  let orb = null, dish = null;
+  if (ORB_COL[type]) {
+    orb = new THREE.Mesh(new THREE.SphereGeometry(type === 'sammler' ? 0.1 : 0.13, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(...ORB_COL[type]) }));
     orb.position.y = TPL[d.weapon].h * d.ws + 0.12; head.add(orb);
   }
-  return { g, head, w, orb, top: y };
+  if (type === 'radar') {
+    dish = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.03, 8, 28), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.4, 0.8) }));
+    dish.position.y = TPL[d.weapon].h * d.ws + 0.16; dish.rotation.x = Math.PI / 2 - 0.5; head.add(dish);
+  }
+  return { g, head, w, orb, dish, top: y };
 }
 function buildTowerVisual(t) {
   if (t.g) scene.remove(t.g);
@@ -684,6 +768,8 @@ function tStats(t) {
     rate: d.rate * (1 + 0.12 * (L - 1)) * m.rate * (t.type === 'gatling' ? m.gatRate : 1) * (G.overload > 0 ? 2 : 1),
     splash: d.splash ? d.splash * m.splash * (1 + 0.1 * (L - 1)) : 0,
     chain: d.chain ? d.chain + (L - 1) + m.chain : 0, air: d.air, ground: d.ground,
+    slow: d.slow ? Math.min(0.75, d.slow + 0.05 * (L - 1) + m.frostX) : 0,
+    corrode: d.corrode ? d.corrode + (L - 1) + m.corr : 0,
   };
 }
 const upCost = (t) => Math.round(TOWERS[t.type].cost * [0, 0.9, 1.5][t.level] * G.mods.upMul);
@@ -694,6 +780,7 @@ function findTarget(t, s) {
   const r2 = s.range * s.range; _cand.length = 0;
   for (const e of G.enemies) {
     if (!e.alive || e.spawnT > 0) continue; if (e.air ? !s.air : !s.ground) continue;
+    if (e.stealth && !(e.revealT > 0)) continue; // getarnt: nur in der Nähe eines Radarturms sichtbar
     const dx = e.pos.x - t.g.position.x, dz = e.pos.z - t.g.position.z; if (dx * dx + dz * dz > r2) continue;
     _cand.push(e);
   }
@@ -717,6 +804,12 @@ function fire(t, e, s) {
     G.shots.push({ k: 'ball', m, from: mz, to, t: 0, T, dmg: s.dmg, splash: s.splash, src: t });
     for (let k = 0; k < 6; k++) SMOKE.emit(mz.x, mz.y, mz.z, rnd(-0.4, 0.4), rnd(0.2, 0.7), rnd(-0.4, 0.4), 0.8, 0.78, 0.74, 0.16, 0.55, rnd(0.5, 0.8), -0.1, 2, 0.7);
     GLOW.emit(mz.x, mz.y, mz.z, 0, 0, 0, 5, 3, 1.2, 0.5, 0.15, 0.1); sfx('cannon'); shake(0.02);
+  } else if (t.type === 'saeure') {
+    const T = THREE.MathUtils.clamp(mz.distanceTo(e.pos) / 4.5, 0.35, 0.8);
+    const to = e.pos.clone().addScaledVector(e.vel, T); to.y = GY + 0.05;
+    const m = new THREE.Mesh(acidGeo, acidMat); m.position.copy(mz); scene.add(m);
+    G.shots.push({ k: 'ball', acid: true, m, from: mz, to, t: 0, T, dmg: s.dmg, splash: s.splash, corrode: s.corrode, src: t });
+    GLOW.emit(mz.x, mz.y, mz.z, 0, 0, 0, 1, 3, 0.8, 0.35, 0.1, 0.12); sfx('acid');
   } else if (t.type === 'gatling') {
     const hp = e.pos.clone(); hp.y += 0.1; hp.x += rnd(-0.08, 0.08); hp.z += rnd(-0.08, 0.08);
     tracer(mz, hp); GLOW.emit(mz.x, mz.y, mz.z, 0, 0, 0, 5, 3.6, 1.6, 0.28, 0.1, 0.05);
@@ -727,26 +820,50 @@ function fire(t, e, s) {
     const hit = [e]; let cur = e;
     for (let k = 1; k < s.chain; k++) {
       let nb = null, nd = 1.7 * 1.7;
-      for (const o of G.enemies) { if (!o.alive || hit.includes(o) || o.spawnT > 0) continue; const d2 = o.pos.distanceToSquared(cur.pos); if (d2 < nd) { nd = d2; nb = o; } }
+      for (const o of G.enemies) { if (!o.alive || hit.includes(o) || o.spawnT > 0 || (o.stealth && !(o.revealT > 0))) continue; const d2 = o.pos.distanceToSquared(cur.pos); if (d2 < nd) { nd = d2; nb = o; } }
       if (!nb) break; hit.push(nb); cur = nb;
     }
     let a = top, dmg = s.dmg;
     for (const o of hit) {
       const b = o.pos.clone(); b.y += 0.08; bolt(a, b); sparks(b, 5, 1.4, 2.6, 4, 1.6, 0.12, 0.3);
-      if (G.mods.teslaSlow) { o.slowT = 1.5; o.slowF = 0.65; }
+      if (G.mods.teslaSlow) slowDown(o, 0.65, 1.5);
       hurt(o, dmg, t); dmg *= 0.85; a = b;
     }
     sfx('zap');
   }
 }
 
+const acidGeo = new THREE.SphereGeometry(0.09, 12, 8), acidMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 2.6, 0.5) });
+// Verlangsamen: Der stärkste Effekt zählt, die Dauer wird verlängert
+function slowDown(e, f, dur) { e.slowF = e.slowT > 0 ? Math.min(e.slowF, f) : f; e.slowT = Math.max(e.slowT, dur); }
+// Frostturm: Kältepuls auf alle Ufos in Reichweite (Bodenziele nur bei freier Sicht)
+function frostPulse(t, s) {
+  const r2 = s.range * s.range, p = t.g.position; let n = 0;
+  for (const e of G.enemies) {
+    if (!e.alive || e.spawnT > 0) continue;
+    const dx = e.pos.x - p.x, dz = e.pos.z - p.z; if (dx * dx + dz * dz > r2) continue;
+    if (!e.air && !losClear(t.i, e.pos.x, e.pos.z)) continue;
+    slowDown(e, 1 - s.slow, TOWERS.frost.slowT); hurt(e, s.dmg, t); sparks(e.pos, 3, 2, 3, 3.6, 1, 0.1, 0.35); n++;
+  }
+  if (!n) return false;
+  t.recoil = 1; ring(p, 0.3, s.range, 0.55, '#bfe8ff', topY(t.i) + 0.08); sfx('chill');
+  return true;
+}
+// Radarturm: enttarnt und markiert Gegner in Reichweite
+function radarScan(t, s) {
+  const r2 = s.range * s.range, p = t.g.position;
+  for (const e of G.enemies) { if (!e.alive) continue; const dx = e.pos.x - p.x, dz = e.pos.z - p.z; if (dx * dx + dz * dz <= r2) e.revealT = 0.3; }
+}
+
 // ---------------------------------------------------------------- Gegner
 const hpBg = new THREE.MeshBasicMaterial({ color: '#1b1f2a', depthTest: false, transparent: true, opacity: 0.85 });
 const hpFg = [new THREE.MeshBasicMaterial({ color: '#6be08f', depthTest: false }), new THREE.MeshBasicMaterial({ color: '#ffc552', depthTest: false }), new THREE.MeshBasicMaterial({ color: '#ff5f70', depthTest: false })];
 const barGeo = new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0);
-function spawnEnemy(type) {
-  const d = ENEMIES[type], mul = hpMul(G.wave);
-  const mat = MAT.enemy.clone(); mat.emissive = new THREE.Color(1, 1, 1); mat.emissiveIntensity = 0;
+const enemyMat = (type) => (ENEMIES[type].tex ? MAT.ev[ENEMIES[type].tex] : MAT.enemy);
+function spawnEnemy(type, from = null) {
+  const d = ENEMIES[type], mul = hpMul(effWave());
+  const mat = enemyMat(type).clone(); mat.emissive = new THREE.Color(1, 1, 1); mat.emissiveIntensity = 0;
+  if (d.stealth) { mat.transparent = true; mat.opacity = 0.3; }
   const m = mesh(d.model, mat); m.scale.setScalar(d.scale);
   const grp = new THREE.Group(); grp.add(m);
   const bar = new THREE.Group(); const bw = Math.max(0.45, d.scale * 0.9);
@@ -756,16 +873,19 @@ function spawnEnemy(type) {
   const e = {
     type, d, hp: d.hp * mul * DIFF[G.diff].hp * (G.endless ? 1.1 : 1), maxHp: d.hp * mul, armor: d.armor || 0, air: !!d.air, grp, m, mat, bar, fg, bw,
     pos: new THREE.Vector3(wx(SPAWN), d.air ? 2.1 : GY + 0.32, wz(SPAWN)), vel: new THREE.Vector3(), i: SPAWN, to: -1, dir: [0, 1],
-    alive: true, flash: 0, slowT: 0, slowF: 1, spawnT: 0.45, phase: rnd(0, 6), prog: 999,
+    alive: true, flash: 0, slowT: 0, slowF: 1, spawnT: 0.45, phase: rnd(0, 6), prog: 999, stealth: !!d.stealth, revealT: 0, corr: 0,
   };
   e.maxHp = e.hp;
-  if (!e.air) e.to = flowNext(SPAWN, e.dir);
+  if (from) { e.pos.set(from.pos.x + rnd(-0.15, 0.15), GY + 0.32, from.pos.z + rnd(-0.15, 0.15)); e.i = from.i; e.to = from.to; e.dir = from.dir.slice(); e.prog = from.prog; }
+  else if (!e.air) e.to = flowNext(SPAWN, e.dir);
+  if (d.final) { toast('Das Schlachtschiff ist da!', 2.6); shake(0.3); vib([80, 40, 80]); }
   grp.position.copy(e.pos); grp.scale.setScalar(0.01); scene.add(grp); G.enemies.push(e);
   for (let k = 0; k < 10; k++) GLOW.emit(e.pos.x, GY + 0.3, e.pos.z, rnd(-1, 1), rnd(0.5, 2.5), rnd(-1, 1), 3, 0.6, 2, 0.18, 0.03, 0.5, 1, 1);
 }
 function hurt(e, dmg, src) {
   if (!e.alive) return;
-  const arm = Math.max(0, e.armor - G.mods.pierce);
+  const arm = Math.max(0, e.armor - e.corr - G.mods.pierce);
+  if (e.revealT > 0) dmg *= 1 + G.mods.mark; // vom Radar markiert
   e.hp -= Math.max(dmg * 0.25, dmg - arm); e.flash = 0.1;
   if (e.hp <= 0) kill(e, src);
 }
@@ -774,13 +894,14 @@ function kill(e, src) {
   const rw = e.d.reward + G.mods.bounty; addCr(rw, false);
   boom(e.pos, e.d.boss ? 2.2 : 0.65 + e.d.scale * 0.7, !!e.d.boss);
   floatText(e.pos, '+' + rw); sfx('coin'); if (e.d.boss) vib(80);
+  if (e.d.final) { toast('Das Schlachtschiff ist zerstört!', 2.6); shake(0.5); for (let k = 0; k < 4; k++) setTimeout(() => boom(e.pos.clone().add(new THREE.Vector3(rnd(-0.8, 0.8), 0.3, rnd(-0.8, 0.8))), 1.6, true), 150 + k * 180); }
   scene.remove(e.grp); e.mat.dispose();
 }
 function leak(e) {
   e.alive = false; scene.remove(e.grp); e.mat.dispose();
-  G.lives = Math.max(0, G.lives - e.d.dmg);
+  const lost = Math.min(G.lives, e.d.dmg); G.lives -= lost;
   const bp = new THREE.Vector3(wx(BASE), 0.8, wz(BASE)); boom(bp, 1.1); fortress.userData.hit = 0.6;
-  floatText(bp, '−' + e.d.dmg, 'red'); sfx('hurt'); vib(e.d.dmg > 1 ? 140 : 70); shake(0.25); bumpChip('#cHp', true);
+  floatText(bp, '−' + lost, 'red'); sfx('hurt'); vib(e.d.dmg > 1 ? 140 : 70); shake(0.25); bumpChip('#cHp', true);
   if (G.lives <= 0) gameOver();
 }
 const _bp = new THREE.Vector3();
@@ -788,6 +909,11 @@ function updateEnemy(e, dt) {
   if (e.spawnT > 0) { e.spawnT -= dt; e.grp.scale.setScalar(Math.max(0.01, 1 - Math.max(0, e.spawnT) / 0.45)); }
   const sp = e.d.speed * (e.slowT > 0 ? e.slowF : 1) * (G.frost > 0 ? 0.35 : 1);
   if (e.slowT > 0) e.slowT -= dt;
+  if (e.revealT > 0) e.revealT -= dt;
+  if (e.d.spawns && G.state === 'wave' && e.spawnT <= 0) { // Schlachtschiff setzt unterwegs Raser ab
+    e.spT = (e.spT ?? e.d.spawns.every * 0.6) - dt;
+    if (e.spT <= 0) { e.spT = e.d.spawns.every; for (let k = 0; k < e.d.spawns.c; k++) spawnEnemy(e.d.spawns.t, e); ring(e.pos, 0.2, 1.2, 0.5, '#ffcf4a'); }
+  }
   _v2.copy(e.pos);
   if (e.air) {
     _bp.set(wx(BASE), 1.7, wz(BASE)); const d = _v.subVectors(_bp, e.pos); const L = d.length();
@@ -814,9 +940,10 @@ function updateEnemy(e, dt) {
   e.grp.rotation.z = THREE.MathUtils.lerp(e.grp.rotation.z, -e.vel.x * 0.12, 0.2);
   e.grp.rotation.x = THREE.MathUtils.lerp(e.grp.rotation.x, e.vel.z * 0.12, 0.2);
   if (e.flash > 0) e.flash -= dt;
-  const fz = G.frost > 0 || e.slowT > 0;
-  e.mat.emissive.setRGB(fz && e.flash <= 0 ? 0.3 : 1, fz && e.flash <= 0 ? 0.7 : 1, 1);
-  e.mat.emissiveIntensity = e.flash > 0 ? 0.9 : fz ? 0.35 : 0;
+  const fz = G.frost > 0 || e.slowT > 0, ac = e.corr > 0 && !fz;
+  e.mat.emissive.setRGB(e.flash > 0 ? 1 : fz ? 0.3 : ac ? 0.35 : 1, e.flash > 0 ? 1 : fz ? 0.7 : 1, e.flash > 0 ? 1 : fz ? 1 : 0.3);
+  e.mat.emissiveIntensity = e.flash > 0 ? 0.9 : fz ? 0.35 : ac ? 0.3 : 0;
+  if (e.stealth) e.mat.opacity = e.revealT > 0 ? 1 : 0.3;
   const r = e.hp / e.maxHp; e.bar.visible = r < 0.999; e.fg.scale.x = Math.max(0.001, r * e.bw); e.fg.material = hpFg[r > 0.6 ? 0 : r > 0.3 ? 1 : 2];
   e.bar.quaternion.copy(e.grp.quaternion).invert().multiply(camera.quaternion);
   if (e.d.boss && Math.random() < dt * 20) SMOKE.emit(e.pos.x, e.pos.y, e.pos.z, rnd(-0.2, 0.2), 0.3, rnd(-0.2, 0.2), 0.35, 0.3, 0.33, 0.25, 0.7, 0.9, 0, 1, 0.4);
@@ -836,8 +963,16 @@ function updateShots(dt) {
       s.m.position.lerpVectors(s.from, s.to, t); s.m.position.y += 1.1 * 4 * t * (1 - t);
       if (Math.random() < 0.6) SMOKE.emit(s.m.position.x, s.m.position.y, s.m.position.z, 0, 0.1, 0, 0.75, 0.72, 0.68, 0.08, 0.3, 0.45, 0, 1, 0.5);
       if (t >= 1) {
-        for (const e of G.enemies) { if (!e.alive || e.air) continue; const dd = Math.hypot(e.pos.x - s.to.x, e.pos.z - s.to.z); if (dd < s.splash) hurt(e, s.dmg * (1 - 0.45 * dd / s.splash), s.src); }
+        for (const e of G.enemies) {
+          if (!e.alive || e.air) continue; const dd = Math.hypot(e.pos.x - s.to.x, e.pos.z - s.to.z); if (dd >= s.splash) continue;
+          if (s.acid && e.armor) e.corr = Math.min(e.armor, (e.corr || 0) + s.corrode);
+          hurt(e, s.dmg * (1 - 0.45 * dd / s.splash), s.src);
+        }
         const p = s.to.clone(); p.y = GY + 0.1;
+        if (s.acid) {
+          for (let j = 0; j < 12; j++) { const a = rnd(0, 6.28); GLOW.emit(p.x, p.y, p.z, Math.cos(a) * 1.4, rnd(0.6, 1.8), Math.sin(a) * 1.4, 1, 3, 0.7, 0.16, 0.03, 0.45, 4, 1); }
+          ring(p, 0.1, s.splash, 0.35, '#7dff6b'); sfx('splat'); scene.remove(s.m); G.shots.splice(k, 1); continue;
+        }
         GLOW.emit(p.x, p.y + 0.1, p.z, 0, 0, 0, 5, 3.2, 1.4, 1.2 * s.splash, 1.8 * s.splash, 0.18);
         for (let j = 0; j < 10; j++) { const a = rnd(0, 6.28); GLOW.emit(p.x, p.y, p.z, Math.cos(a) * 2.2, rnd(1, 3), Math.sin(a) * 2.2, 4, 2, 0.6, 0.2, 0.03, 0.4, 5, 1); }
         dust(p, 10, s.splash); ring(p, 0.1, s.splash, 0.3, '#ffb36b'); shake(0.03); sfx('boom');
@@ -862,7 +997,7 @@ function orbital(i) {
       if (t < 0.85) { o.m.scale.set(0.05 + t * 0.1, 1, 0.05 + t * 0.1); o.m.material.opacity = 0.35; }
       else {
         if (!o.hit) {
-          o.hit = true; const dmg = 260 * (1 + 0.28 * Math.max(0, G.wave - 1));
+          o.hit = true; const dmg = 260 * (1 + 0.28 * Math.max(0, effWave() - 1));
           for (const e of G.enemies) { if (!e.alive) continue; const dd = Math.hypot(e.pos.x - p.x, e.pos.z - p.z); if (dd < 1.9) hurt(e, dmg * (1 - 0.4 * dd / 1.9), null); }
           boom(p.clone().setY(0.4), 2.4, true); ring(p, 0.3, 3.2, 0.6, '#ffd27a'); dust(p, 30, 2);
         }
@@ -885,7 +1020,7 @@ function useAbility() {
   if (G.cmd === 'nox') {
     G.frost = 6; toast('Frostwelle!'); sfx('frost');
     ring(new THREE.Vector3(0, 0, 0), 0.5, 11, 1.1, '#8fd8ff'); ring(new THREE.Vector3(0, 0, 0), 0.2, 8, 0.9, '#c8f0ff');
-    const dmg = 30 * Math.sqrt(hpMul(Math.max(1, G.wave)));
+    const dmg = 30 * Math.sqrt(hpMul(Math.max(1, effWave())));
     for (const e of G.enemies) if (e.alive) { hurt(e, dmg, null); sparks(e.pos, 8, 1.6, 2.6, 3.4, 1.4, 0.14, 0.6); }
   }
   G.abilityCd = CMDRS[G.cmd].cd * G.mods.cd;
@@ -895,21 +1030,23 @@ function useAbility() {
 function startWave() {
   initAudio();
   if (G.state !== 'build') return;
+  saveGame(); // Spielstand: Bauphase direkt vor dieser Welle
   G.wave++; G.state = 'wave'; G.queue = []; musMood('wave');
   for (const t of G.towers) t.fresh = 0; // ab jetzt gilt wieder die normale Rückerstattung
   for (const g of makeWave(G.wave)) { let t = 0.4 + (g.at || 0); for (let k = 0; k < g.c; k++) { G.queue.push({ type: g.t, at: t }); t += g.gap; } }
   G.queue.sort((a, b) => a.at - b.at); G.waveT = 0; G.waveTotal = G.queue.length;
-  sfx('horn'); toast(G.wave % 5 === 0 ? `Welle ${G.wave}: Ein Mutterschiff naht!` : `Welle ${G.wave}`); closeSheet(); updateHud();
+  const types = new Set(G.queue.map((q) => q.type));
+  sfx('horn'); toast(types.has('endboss') ? `Welle ${G.wave}: Das Schlachtschiff kommt!` : types.has('mutter') ? `Welle ${G.wave}: Ein Mutterschiff naht!` : `Welle ${G.wave}`); closeSheet(); updateHud();
 }
 function waveDone() {
   G.state = 'build'; musMood('build');
-  const bonus = 15 + G.wave * 3; addCr(bonus); floatText(new THREE.Vector3(wx(BASE), 1.6, wz(BASE)), `+${bonus} Wellenbonus`, 'gold');
+  const bonus = 15 + effWave() * 3; addCr(bonus); floatText(new THREE.Vector3(wx(BASE), 1.6, wz(BASE)), `+${bonus} Wellenbonus`, 'gold');
   for (const t of G.towers) if (t.type === 'sammler') { const y = sammlerYield(t); addCr(y, false); floatText(t.g.position.clone().setY(1.4), '+' + y); sparks(t.g.position.clone().setY(1.2), 14, 2.6, 1.4, 3.6, 2, 0.16, 0.6); }
   if (G.mods.interest > 0) { const z = Math.min(60, Math.floor(G.crystals * G.mods.interest)); if (z > 0) { addCr(z, false); toast(`Zinsen: +${z} Kristalle`); } }
   G.charges += 2; sfx('coin');
   updateHud();
-  if (G.wave >= 20 && !G.endless) { victory(); return; }
-  setTimeout(showCards, 650);
+  if (G.wave >= G.maxWave && !G.endless && !G.tut) { victory(); return; }
+  G.cardsDue = true; setTimeout(showCards, 650);
 }
 
 // ---------------------------------------------------------------- Bauen / Auswahl / Bottom-Sheet
@@ -932,12 +1069,12 @@ function placeMarker(m, i) { m.visible = i >= 0; if (i >= 0) m.position.set(wx(i
 // Reichweite am Boden anzeigen: blau = trifft, rot = von höheren Plateaus verdeckt (gilt nur für Bodenziele)
 function setPolys(m, arr) { m.geometry.dispose(); m.geometry = new THREE.BufferGeometry(); m.geometry.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); }
 let rangeKey = '', rangeBlocked = false, terrainVer = 0;
-function showRange(i, r, air) {
-  const lv = cellLv(i), key = [i, r.toFixed(3), lv, G.maxLv, terrainVer, !!air].join('|');
+function showRange(i, r, air, los = true) {
+  const lv = cellLv(i), key = [i, r.toFixed(3), lv, G.maxLv, terrainVer, !!air, los].join('|');
   rangeRing.visible = true; rangeRing.position.set(wx(i), GY + 0.03, wz(i));
   if (key === rangeKey) return rangeBlocked;
   rangeKey = key;
-  const A = 96, dr = 0.1, steps = Math.max(1, Math.ceil(r / dr)), ox = wx(i), oz = wz(i), need = lv < G.maxLv, vis = [], blk = [], eVis = [], eBlk = [], ri = r * 0.97;
+  const A = 96, dr = 0.1, steps = Math.max(1, Math.ceil(r / dr)), ox = wx(i), oz = wz(i), need = los && lv < G.maxLv, vis = [], blk = [], eVis = [], eBlk = [], ri = r * 0.97;
   for (let a = 0; a < A; a++) {
     const a0 = a / A * Math.PI * 2, a1 = (a + 1) / A * Math.PI * 2, am = (a + 0.5) / A * Math.PI * 2;
     const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1), cm = Math.cos(am), sm = Math.sin(am);
@@ -957,67 +1094,98 @@ function showRange(i, r, air) {
 
 // Rückerstattung: alles, was seit dem letzten Wellenstart investiert wurde, gibt es voll zurück, der Rest zu 70 %
 const blockedText = (d) => d.air
-  ? 'Rot: Dort verdecken höhere Plateaus die Sicht auf Bodenziele. Flieger trifft der Turm auch dort (gestrichelter Rand).'
-  : `Rot: Dort verdecken höhere Plateaus die Sicht. Die ${d.name} trifft dort nichts.`;
+  ? 'Rot im Kreis: Dort verdecken höhere Plateaus die Sicht auf Bodenziele. Flieger trifft der Turm auch dort.'
+  : 'Rot im Kreis: Dort verdecken höhere Plateaus die Sicht, der Turm trifft dort nichts.';
 const sellValue = (t) => Math.round((t.invested - (t.fresh || 0)) * 0.7 + (t.fresh || 0));
 
 const cellName = (c, i) => i === SPAWN ? 'Portal' : i === BASE ? 'Festung' : { g: 'Sandfeld', p: 'Plateau', r: 'Felsen', c: 'Kristallader' }[c.type];
 const lvMarks = (n, of) => `<span class="lv">${Array.from({ length: of }, (_, k) => `<i class="${k < n ? 'f' : ''}"></i>`).join('')}</span>`;
 const plateauBonus = (lv) => Math.round((G.mods.pRange + LV_RANGE * (lv - 1)) * 100);
-function optBtn(act, img, name, cost, sub, dis, poor) {
-  return `<button class="opt${poor ? ' poor' : ''}" data-act="${act}"${dis ? ' disabled' : ''}>${img ? `<img src="${img}" alt="">` : ''}<span class="n">${name}</span>${cost !== null ? `<span class="c">${SVG_CR}${cost}</span>` : ''}<span class="s">${sub}</span></button>`;
+const f1 = (v) => v.toFixed(1).replace('.', ',');
+const ICON_UP = '<svg viewBox="0 0 24 24"><path d="M1 22 8 11l4 6 3-4 8 9z" opacity=".55"/><path d="M12 1l6 7h-4v6h-4V8H6z"/></svg>';
+const ICON_DN = '<svg viewBox="0 0 24 24"><path d="M1 22 8 11l4 6 3-4 8 9z" opacity=".55"/><path d="M12 15l6-7h-4V2h-4v6H6z"/></svg>';
+// Werte eines Turms für das Baumenü (je nach Turm andere Angaben)
+function statItems(type, s) {
+  if (type === 'sammler') return [[`+${s.yield}`, 'Kristalle pro Welle']];
+  if (type === 'frost') return [[`${Math.round(s.slow * 100)} %`, 'langsamer'], [`${f1(1 / s.rate)} s`, 'Puls alle'], [f1(s.range), 'Reichweite']];
+  if (type === 'radar') return [[f1(s.range), 'Reichweite'], [`+${Math.round(G.mods.mark * 100)} %`, 'Schaden auf Markierte']];
+  if (type === 'saeure') return [[Math.round(s.dmg), 'Schaden'], [`−${s.corrode}`, 'Panzerung je Treffer'], [f1(s.range), 'Reichweite']];
+  return [[Math.round(s.dmg), 'Schaden'], [f1(s.rate), 'Schüsse/s'], [f1(s.range), 'Reichweite']];
 }
-const statsHtml = (s, last, lastLbl) => `<div class="stats"><div><b>${Math.round(s.dmg)}</b><span>Schaden</span></div><div><b>${s.rate.toFixed(1)}/s</b><span>Feuerrate</span></div><div><b>${s.range.toFixed(1)}</b><span>Reichweite</span></div><div><b>${last}</b><span>${lastLbl}</span></div></div>`;
-function setSheet(title, desc, html) {
-  sheet.innerHTML = `<div class="sh"><h3>${title}</h3><button class="x" data-act="close" aria-label="Schließen">×</button></div><p class="sd">${desc}</p>${html}`;
+const statRow = (arr) => `<div class="st">${arr.map(([v, l]) => `<div><b>${v}</b> ${l}</div>`).join('')}</div>`;
+const crTag = (v, cls = 'cr') => `<span class="${cls}">${SVG_CR}${v}</span>`;
+// Das Baumenü: eine schmale Leiste über Fähigkeit und Wellenknopf. Nur neu zeichnen, wenn sich etwas ändert.
+let sheetHtml = '';
+function setSheet(title, sub, html) {
+  const h = `<div class="sh"><h3>${title}</h3><small>${sub}</small><button class="x" data-act="close" aria-label="Schließen">×</button></div>${html}`;
   sheet.classList.add('open');
+  if (h === sheetHtml) return;
+  const old = sheet.querySelector('.tbar'), sl = old ? old.scrollLeft : 0;
+  sheet.innerHTML = sheetHtml = h;
+  const b = sheet.querySelector('.tbar'); if (!b) return;
+  b.scrollLeft = sl; const on = b.querySelector('.on');
+  if (on && (on.offsetLeft < b.scrollLeft || on.offsetLeft + on.offsetWidth > b.scrollLeft + b.clientWidth)) b.scrollLeft = on.offsetLeft - 8;
+  barMore(b);
+}
+const barMore = (b) => b.classList.toggle('more', b.scrollWidth - b.scrollLeft - b.clientWidth > 4);
+sheet.addEventListener('scroll', (e) => { if (e.target.classList && e.target.classList.contains('tbar')) barMore(e.target); }, true);
+function itemBtn(act, img, name, cost, o = {}) {
+  return `<button class="it${o.on ? ' on' : ''}${o.poor ? ' poor' : ''}" data-act="${act}"${o.dis ? ' disabled' : ''}>${img ? `<img src="${img}" alt="">` : `<span class="ic">${o.icon}</span>`}<span class="n">${name}</span>${cost !== null ? crTag(cost, 'c') : `<span class="c sub">${o.sub || ''}</span>`}</button>`;
+}
+// Leiste mit allen Türmen (seitlich wischbar) und den Plateau-Knöpfen für Feld i; sel = gewählter Turm
+function barHtml(i, sel) {
+  const c = cells[i], lv = cellLv(i), cost = G.mods.plateauCost, poor = (k) => G.crystals < TOWERS[k].cost;
+  let h = '<div class="tbar">';
+  if (sel === 'sammler' || (!sel && c.type === 'c')) h += itemBtn('build:sammler', THUMB.sammler, 'Sammler', TOWERS.sammler.cost, { on: sel === 'sammler', poor: poor('sammler') });
+  else {
+    const pl = !c.tower && c.type === 'g' && i !== SPAWN && i !== BASE ? itemBtn('raise', null, 'Plateau', cost, { icon: ICON_UP, dis: !canBlock(i) || G.charges <= 0, poor: G.crystals < cost }) : '';
+    if (pl && onRoute(i)) h += pl; // auf dem Weg geht nur ein Plateau: dann steht es vorne
+    for (const k of COMBAT) if (towerOk(k)) h += itemBtn('build:' + k, THUMB[k], TOWERS[k].short || TOWERS[k].name, TOWERS[k].cost, { on: sel === k, poor: poor(k) });
+    if (pl && !onRoute(i)) h += pl;
+    if (!c.tower && c.type === 'p') {
+      if (lv < MAXLV) h += itemBtn('raise', null, 'Erhöhen', cost, { icon: ICON_UP, dis: G.charges <= 0, poor: G.crystals < cost });
+      h += c.paid > 0 ? itemBtn('lower', null, 'Absenken', `+${cost}`, { icon: ICON_DN }) : itemBtn('lower', null, 'Absenken', null, { icon: ICON_DN, sub: '1 Ladung', dis: G.charges <= 0 });
+    }
+  }
+  return h + '</div>';
+}
+function fieldHead(i) {
+  const c = cells[i], lv = cellLv(i);
+  if (c.type === 'p') return [`Plateau${lvMarks(lv, MAXLV)}`, `Stufe ${lv}: Türme +${plateauBonus(lv)} % Reichweite`];
+  if (c.type === 'c') return ['Kristallader', 'Hier geht nur ein Sammler'];
+  return [cellName(c, i), 'Turm wählen oder Plateau bauen'];
 }
 function openSheet(i) {
   if (G.place) cancelPlace();
   G.sel = i; placeMarker(selMarker, i); rangeRing.visible = false;
-  const c = cells[i], lv = cellLv(i); let html = '', title = cellName(c, i), desc = '';
+  const c = cells[i], lv = cellLv(i);
   if (c.tower) {
     const t = c.tower, d = TOWERS[t.type];
-    title = `${d.name}${lvMarks(t.level, 3)}`;
-    if (d.eco) {
-      desc = `Liefert nach jeder Welle ${sammlerYield(t)} Kristalle.`;
-    } else {
-      const s = tStats(t), blocked = showRange(i, s.range, s.air);
-      desc = d.desc + (lv > 0 ? ` · Auf Plateau Stufe ${lv}: +${plateauBonus(lv)} % Reichweite` : '') + (blocked ? '. ' + blockedText(d) : '');
-      html += statsHtml(s, t.kills || 0, 'Abschüsse');
-    }
-    html += '<div class="opts">';
-    if (t.level < 3) { const uc = upCost(t); html += optBtn('upgrade', null, `Ausbauen auf Stufe ${t.level + 1}`, uc, d.eco ? `Ertrag ${sammlerYield({ ...t, level: t.level + 1 })}` : '+65 % Schaden, mehr Reichweite', false, G.crystals < uc).replace('class="opt', 'class="opt wide'); }
-    const sub = !(t.fresh > 0) ? 'Erstattet 70 %' : t.fresh >= t.invested ? '100 % zurück bis zum Wellenstart' : 'Neue Ausbauten 100 % zurück bis zum Wellenstart';
-    html += optBtn('sell', null, 'Verkaufen', sellValue(t), sub, false, false).replace('class="opt', 'class="opt wide sell');
-    html += '</div>';
-    if (lv > 0) html += '<p class="small">Um das Plateau zu erhöhen oder abzusenken, zuerst den Turm verkaufen.</p>';
-  } else if (c.type === 'g' || c.type === 'p') {
-    const blocks = c.type === 'g' && !canBlock(i), road = c.type === 'g' && onRoute(i), cost = G.mods.plateauCost;
-    if (c.type === 'p') {
-      title = `Plateau${lvMarks(lv, MAXLV)}`;
-      desc = `Stufe ${lv} von ${MAXLV}. Türme hier erhalten +${plateauBonus(lv)} % Reichweite. Höhere Plateaus verdecken Türmen auf tieferen Feldern die Sicht auf Bodenziele.`;
-    } else desc = 'Türme dürfen neben den Weg der Gegner, aber nicht darauf. Plateaus leiten die Gegner um.';
-    if (blocks) html += '<p class="note">Hier würde der Weg komplett blockiert. Wähle ein anderes Feld.</p>';
-    else if (road) html += '<p class="note">Auf dem Weg der Gegner dürfen keine Türme stehen. Ein Plateau geht, dann suchen sich die Gegner einen neuen Weg.</p>';
-    html += '<div class="opts">';
-    for (const k of COMBAT) { const d = TOWERS[k]; html += optBtn('build:' + k, THUMB[k], d.name, d.cost, d.desc, blocks || road, G.crystals < d.cost); }
-    const wide = (b) => b.replace('class="opt', 'class="opt wide');
-    if (c.type === 'g') html += wide(optBtn('raise', null, 'Plateau errichten', cost, `1 Terraform-Ladung (${G.charges} übrig)`, blocks || G.charges <= 0, G.crystals < cost));
+    let html = `<div class="ds"><p class="dd">${d.desc}${lv > 0 ? ` · Plateau Stufe ${lv}: +${plateauBonus(lv)} % Reichweite` : ''}</p>`;
+    if (d.eco) html += statRow(statItems('sammler', { yield: sammlerYield(t) }));
     else {
-      if (lv < MAXLV) html += wide(optBtn('raise', null, `Erhöhen auf Stufe ${lv + 1}`, cost, `1 Terraform-Ladung (${G.charges} übrig)`, G.charges <= 0, G.crystals < cost));
-      const to = lv > 1 ? `Stufe ${lv - 1}` : 'Sand';
-      if (c.paid > 0) html += wide(optBtn('lower', null, `Absenken auf ${to}`, null, 'Ladung und Kristalle zurück', false, false));
-      else html += wide(optBtn('lower', null, `Absenken auf ${to}`, null, `Natürliches Gelände: kostet 1 Terraform-Ladung (${G.charges} übrig)`, G.charges <= 0, false));
+      const s = tStats(t), blocked = showRange(i, s.range, s.air, !d.reveal);
+      html += statRow(statItems(t.type, s)); if (blocked) html += `<p class="hint warn">${blockedText(d)}</p>`;
     }
-    html += '</div>';
-  } else if (c.type === 'c') {
-    desc = 'Auf einer Kristallader kann ein Sammler gebaut werden.';
-    html += '<div class="opts">' + optBtn('build:sammler', THUMB.sammler, 'Sammler', TOWERS.sammler.cost, `+${Math.round(TOWERS.sammler.yield * G.mods.mine)} Kristalle pro Welle`, false, G.crystals < TOWERS.sammler.cost) + '</div>';
-  } else if (c.type === 'r') desc = 'Felsen blockieren den Weg. Hier kann nichts gebaut werden.';
-  else if (i === SPAWN) desc = 'Hier landen die Eindringlinge. Der markierte Weg zeigt ihre Route.';
-  else if (i === BASE) desc = `Deine Festung. Noch ${G.lives} Leben. Jeder Gegner, der sie erreicht, kostet Leben (Mutterschiff 6, Panzer 2, alle anderen 1).`;
-  setSheet(title, desc, html);
+    const uc = t.level < 3 ? upCost(t) : 0;
+    html += `<div class="bt">${t.level < 3 ? `<button class="up${G.crystals < uc ? ' poor' : ''}" data-act="upgrade">Ausbauen ${crTag(uc)}</button>` : '<button class="up" disabled>Höchste Stufe</button>'}<button class="sl" data-act="sell">Verkaufen ${crTag(sellValue(t))}</button></div>`;
+    const notes = [];
+    if (t.fresh > 0) notes.push(t.fresh >= t.invested ? 'Bis zum Wellenstart gibt es alles zurück.' : 'Neue Ausbauten gibt es bis zum Wellenstart ganz zurück.');
+    if (lv > 0) notes.push('Plateau ändern: erst den Turm verkaufen.');
+    if (notes.length) html += `<p class="hint">${notes.join(' ')}</p>`;
+    setSheet(`${d.name}${lvMarks(t.level, 3)}`, d.eco ? '' : `${t.kills || 0} Abschüsse`, html + '</div>');
+    return;
+  }
+  if (c.type === 'g' || c.type === 'p' || c.type === 'c') {
+    const [title, sub] = fieldHead(i);
+    let note = 'Tippe einen Turm an, um ihn anzusehen.', cls = '';
+    if (c.type === 'g' && onRoute(i)) { note = 'Auf dem Weg darf kein Turm stehen. Ein Plateau leitet die Gegner um.'; cls = ' warn'; }
+    else if (c.type === 'g' && !canBlock(i)) { note = 'Hier würde der Weg komplett blockiert.'; cls = ' warn'; }
+    setSheet(title, sub, barHtml(i, null) + `<p class="hint${cls}">${note}</p>`);
+    return;
+  }
+  const sub = c.type === 'r' ? 'Hier kann nichts gebaut werden.' : i === SPAWN ? 'Hier landen die Eindringlinge.' : `Deine Festung, noch ${G.lives} Leben.`;
+  setSheet(cellName(c, i), sub, '');
 }
 
 // Türme dürfen nicht auf die aktuelle Route der Bodengegner, damit nur Plateaus den Weg umleiten
@@ -1030,7 +1198,7 @@ function placeCheck(type, i) {
   if (type === 'sammler') return c.type === 'c' ? '' : 'Ein Sammler braucht eine Kristallader.';
   if (c.type === 'r') return 'Auf Felsen kann nichts gebaut werden.';
   if (c.type === 'c') return 'Auf einer Kristallader geht nur ein Sammler.';
-  if (c.type === 'g' && onRoute(i)) return 'Auf dem Weg der Gegner darf kein Turm stehen. Umleiten geht nur mit Plateaus.';
+  if (c.type === 'g' && onRoute(i)) return 'Auf dem Weg darf kein Turm stehen. Umleiten geht nur mit Plateaus.';
   if (c.type === 'g' && !canBlock(i)) return 'Hier würde der Weg komplett blockiert.';
   return '';
 }
@@ -1046,20 +1214,19 @@ function setGhost(type, i, ok) {
 }
 function startPlace(type, i) { G.place = { type, i: -1, why: '' }; movePlace(i); sfx('ui'); }
 function movePlace(i) {
-  const P = G.place; P.i = i; P.why = placeCheck(P.type, i);
+  const P = G.place, d = TOWERS[P.type]; P.i = i; P.why = placeCheck(P.type, i);
   G.sel = i; placeMarker(selMarker, i); setGhost(P.type, i, !P.why);
   P.blocked = false;
-  if (!P.why && !TOWERS[P.type].eco) P.blocked = showRange(i, tStats({ type: P.type, level: 1, i }).range, TOWERS[P.type].air); else rangeRing.visible = false;
+  if (!P.why && !d.eco) P.blocked = showRange(i, tStats({ type: P.type, level: 1, i }).range, d.air, !d.reveal); else rangeRing.visible = false;
   renderPlace();
 }
 function renderPlace() {
-  const P = G.place, d = TOWERS[P.type], lv = cellLv(P.i), poor = G.crystals < d.cost;
-  let html = '';
-  if (!d.eco) html += statsHtml(tStats({ type: P.type, level: 1, i: P.i }), lv > 0 ? `Stufe ${lv}` : 'Sand', 'Standort');
-  if (P.why) html += `<p class="note bad">${P.why}</p>`;
-  if (!P.why && P.blocked) html += `<p class="note">${blockedText(d)}</p>`;
-  html += `<div class="opts place"><button class="opt yes${poor ? ' poor' : ''}" data-act="pok"${P.why ? ' disabled' : ''}><span class="n">✓ Bauen</span><span class="c">${SVG_CR}${d.cost}</span></button><button class="opt no" data-act="pcancel"><span class="n">✕ Abbrechen</span></button></div>`;
-  setSheet(`${d.name} platzieren`, 'Tippe auf ein anderes Feld, um die Vorschau zu verschieben. Gebaut wird erst mit dem Haken.', html);
+  const P = G.place, d = TOWERS[P.type], poor = G.crystals < d.cost, [title, sub] = fieldHead(P.i);
+  const s = d.eco ? { yield: sammlerYield({ level: 1 }) } : tStats({ type: P.type, level: 1, i: P.i });
+  let html = `<div class="ds"><p class="dt">${d.name} <small>· ${d.desc}</small></p>${statRow(statItems(P.type, s))}`;
+  if (P.why) html += `<p class="hint bad">${P.why}</p>`; else if (P.blocked) html += `<p class="hint warn">${blockedText(d)}</p>`;
+  html += `<div class="bt"><button class="yes${poor ? ' poor' : ''}" data-act="pok"${P.why ? ' disabled' : ''}>✓ Bauen ${crTag(d.cost)}</button><button class="no" data-act="pcancel" aria-label="Abbrechen">✕</button></div></div>`;
+  setSheet(title, sub, barHtml(P.i, P.type) + html);
 }
 function cancelPlace() { G.place = null; if (ghost) ghost.visible = false; if (rangeRing) rangeRing.visible = false; }
 function confirmPlace() {
@@ -1068,14 +1235,20 @@ function confirmPlace() {
   const why = placeCheck(type, i); if (why) { deny(why); movePlace(i); return; }
   if (G.crystals < d.cost) { deny('Zu wenig Kristalle'); return; }
   cancelPlace();
-  const t = { type, level: 1, i, cd: 0.3, yaw: Math.PI, kills: 0, invested: d.cost, fresh: G.state === 'build' ? d.cost : 0, recoil: 0, mat: MAT.tower.clone() };
-  t.mat.emissive = new THREE.Color(0.2, 0.5, 1); t.mat.emissiveIntensity = 0;
-  c.tower = t; G.towers.push(t); addCr(-d.cost); buildTowerVisual(t);
+  addTower(type, i, { fresh: G.state === 'build' ? d.cost : 0 }); addCr(-d.cost);
   dust(new THREE.Vector3(wx(i), topY(i), wz(i)), 16); sfx('build'); vib(15);
   if (c.type === 'g') terrainChanged(); else rebuildPicks();
   openSheet(i); updateHud();
 }
-function closeSheet() { cancelPlace(); G.sel = -1; sheet.classList.remove('open'); if (selMarker) selMarker.visible = false; }
+// Turm aufs Feld stellen (Bauen und Laden eines Spielstands)
+function addTower(type, i, o = {}) {
+  const d = TOWERS[type];
+  const t = { type, level: o.level || 1, i, cd: 0.3, yaw: o.yaw ?? Math.PI, kills: o.kills || 0, invested: o.invested ?? d.cost, fresh: o.fresh || 0, recoil: 0, mat: towerMat(type).clone() };
+  t.mat.emissive = new THREE.Color(0.2, 0.5, 1); t.mat.emissiveIntensity = 0;
+  cells[i].tower = t; G.towers.push(t); buildTowerVisual(t);
+  return t;
+}
+function closeSheet() { cancelPlace(); G.sel = -1; sheet.classList.remove('open'); sheetHtml = ''; if (selMarker) selMarker.visible = false; }
 function refreshSheet() { if (G.sel >= 0 && sheet.classList.contains('open')) { if (G.place) renderPlace(); else openSheet(G.sel); } }
 function setLevel(i, lv) {
   const c = cells[i]; c.lv = lv; c.type = lv > 0 ? 'p' : 'g';
@@ -1089,9 +1262,16 @@ sheet.addEventListener('click', (ev) => {
   if (i < 0) return; const c = cells[i], cost = G.mods.plateauCost;
   if (a.startsWith('build:')) {
     const type = a.slice(6);
+    if (G.place) { // anderen Turm ansehen oder Auswahl aufheben
+      if (G.place.type === type) { cancelPlace(); sfx('ui'); openSheet(i); } else { G.place.type = type; movePlace(G.place.i); sfx('ui'); }
+      return;
+    }
     if (c.tower) return;
     startPlace(type, i);
-  } else if (a === 'raise') {
+    return;
+  }
+  if (G.place) cancelPlace();
+  if (a === 'raise') {
     const lv = cellLv(i); if (c.tower || lv >= MAXLV) return;
     if (G.charges <= 0) { deny('Keine Terraform-Ladung mehr'); return; }
     if (G.crystals < cost) { deny('Zu wenig Kristalle'); return; }
@@ -1158,12 +1338,14 @@ function bumpChip(id, bad = false) { const el = $(id); const c = bad ? 'bad' : '
 let lastCr = -1;
 function updateHud() {
   chip('#cCr').textContent = G.crystals; chip('#cHp').textContent = G.lives; chip('#cTf').textContent = G.charges;
-  chip('#cWv').textContent = `${G.wave}/${G.endless ? '∞' : 20}`;
+  chip('#cWv').textContent = `${G.wave}/${G.endless ? '∞' : G.maxWave}`;
   const wb = $('#waveBtn');
   if (G.state === 'wave') {
     const left = G.queue.length + G.enemies.filter((e) => e.alive).length;
     wb.classList.add('running');
-    wb.innerHTML = `<span class="t">Welle ${G.wave} · ${left} Gegner übrig</span><span class="bar"><i style="width:${(1 - left / Math.max(1, G.waveTotal)) * 100}%"></i></span>`;
+    const boss = G.enemies.find((e) => e.alive && e.d.final);
+    wb.innerHTML = boss ? `<span class="t">${boss.d.name} · ${Math.ceil(boss.hp / boss.maxHp * 100)} %</span><span class="bar"><i style="width:${boss.hp / boss.maxHp * 100}%"></i></span>`
+      : `<span class="t">Welle ${G.wave} · ${left} Gegner übrig</span><span class="bar"><i style="width:${(1 - left / Math.max(1, G.waveTotal)) * 100}%"></i></span>`;
   } else {
     wb.classList.remove('running');
     const counts = {}; for (const g of makeWave(G.wave + 1)) counts[g.t] = (counts[g.t] || 0) + g.c;
@@ -1179,9 +1361,10 @@ function hudFrame() {
 // Kurze Erklärung beim Antippen der Anzeigen oben
 const TIPS = {
   cCr: '<b>Kristalle</b>: dein Geld für Türme, Ausbauten und Plateaus. Es gibt sie für Abschüsse, nach jeder Welle und von Sammlern.',
-  cHp: '<b>Leben der Festung</b>. Jedes Ufo, das die Festung erreicht, kostet Leben: Panzer 2, Mutterschiff 6, alle anderen 1. Bei 0 ist der Einsatz verloren.',
+  cHp: () => `<b>Leben der Festung</b>. Jedes Ufo, das die Festung erreicht, kostet Leben: meist 1, Panzer 2${G.level >= 6 ? ', Koloss 3' : ''}, Mutterschiff 6${G.level >= 10 ? '. Das Schlachtschiff kostet alle' : ''}. Bei 0 ist der Einsatz verloren.`,
   cTf: '<b>Terraform-Ladungen</b>: Jede Plateau-Stufe kostet 1 Ladung und 10 Kristalle. Nach jeder Welle gibt es 2 neue.',
-  cWv: '<b>Welle</b>: links die aktuelle Welle, rechts wie viele es gibt. Halte alle 20 durch, danach geht es auf Wunsch endlos weiter.',
+  cWv: () => G.level ? `<b>Welle</b>: links die aktuelle Welle, rechts wie viele es in diesem Level gibt. Halte alle ${G.maxWave} durch, dann ist das Level geschafft.`
+    : '<b>Welle</b>: links die aktuelle Welle, rechts wie viele es gibt. Halte alle 20 durch, danach geht es auf Wunsch endlos weiter.',
 };
 let tipT = 0;
 function showTip(el, html) {
@@ -1190,13 +1373,14 @@ function showTip(el, html) {
   t.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px'; t.style.top = (r.bottom + 8) + 'px';
 }
 const hideTip = () => { tipT = 0; $('#tip').classList.remove('show'); };
-for (const id in TIPS) $('#' + id).addEventListener('click', (ev) => { initAudio(); if (tipT > 0 && $('#tip').dataset.id === id) { hideTip(); return; } $('#tip').dataset.id = id; showTip(ev.currentTarget, TIPS[id]); sfx('ui'); });
+for (const id in TIPS) $('#' + id).addEventListener('click', (ev) => { initAudio(); if (tipT > 0 && $('#tip').dataset.id === id) { hideTip(); return; } $('#tip').dataset.id = id; showTip(ev.currentTarget, typeof TIPS[id] === 'function' ? TIPS[id]() : TIPS[id]); sfx('ui'); });
 canvas.addEventListener('pointerdown', hideTip);
 $('#waveBtn').addEventListener('click', () => { if (G.state === 'build' && tutWaveOk()) startWave(); });
 $('#ability').addEventListener('click', useAbility);
 $('#bSpeed').addEventListener('click', () => { G.speed = G.speed >= 3 ? 1 : G.speed + 1; $('#bSpeed b').textContent = G.speed + '×'; $('#bSpeed').classList.toggle('on', G.speed > 1); sfx('ui'); });
 $('#bPause').addEventListener('click', () => { if (G.state === 'build' || G.state === 'wave') pauseMenu(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'wave' && !G.paused) pauseMenu(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'wave' && !G.paused) pauseMenu(); if (document.hidden) saveGame(); });
+window.addEventListener('pagehide', () => saveGame());
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { if (G.arming) { G.arming = false; $('#ability').classList.remove('arm'); } else if (G.place) { const k = G.place.i; cancelPlace(); openSheet(k); } else closeSheet(); }
   if (e.key === ' ' && G.state === 'build' && !$('#modal').classList.contains('open')) { e.preventDefault(); if (tutWaveOk()) startWave(); }
@@ -1204,42 +1388,157 @@ window.addEventListener('keydown', (e) => {
 
 // ---------------------------------------------------------------- Menüs
 const modal = $('#modal');
-function openModal(html) { modal.innerHTML = `<div class="panel">${html}</div>`; modal.classList.add('open'); }
-function closeModal() { modal.classList.remove('open'); modal.innerHTML = ''; }
+// openModal: Fenster über dem Spiel; openScreen: ganzer Bildschirm (Hauptmenü, Landkarte), dann ruht die 3D-Ansicht
+function openModal(html, cls = '') { modal.className = 'open' + (cls ? ' ' + cls : ''); modal.innerHTML = `<div class="panel">${html}</div>`; modal.scrollTop = 0; }
+function openScreen(cls, html) { modal.className = 'open scr ' + cls; modal.innerHTML = html; modal.scrollTop = 0; }
+function closeModal() { modal.className = ''; modal.innerHTML = ''; }
 const qualSeg = () => `<div class="seg" id="qseg">${Object.keys(QUAL).map((q) => `<button data-q="${q}" class="${q === quality ? 'on' : ''}">${q[0].toUpperCase() + q.slice(1)}</button>`).join('')}</div>`;
 function bindQual() {
   modal.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => {
     quality = b.dataset.q; store.set('q', quality); applyQuality(); modal.querySelectorAll('[data-q]').forEach((x) => x.classList.toggle('on', x === b));
   }));
 }
-function startMenu() {
-  G.state = 'menu'; closeSheet(); musMood('menu');
-  let pickCmd = store.get('cmd', 'vega'); if (!CMDRS[pickCmd]) pickCmd = 'vega';
-  let diff = store.get('diff', 'normal'); if (!DIFF[diff]) diff = 'normal';
-  const best = store.get('best', 0);
-  tutHide();
-  openModal(`<button class="ib gear" id="gear" aria-label="Einstellungen">${GEAR_SVG}</button><h1>Dünenwacht</h1>
-  <p>Halte die Wüstenfestung gegen 20 Wellen fliegender Eindringlinge. Forme das Gelände, baue Türme und wähle nach jeder Welle eine Verbesserung.</p>
-  <div class="help"><div><b>Bauen</b>Tippe auf ein Feld und wähle einen Turm. Die Vorschau zeigt die Reichweite, gebaut wird erst mit dem Haken. Türme dürfen nicht auf den Weg der Gegner. Bis zum Wellenstart gibt es beim Verkauf alles zurück.</div><div><b>Plateaus</b>Leiten die Gegner um. Bis zu 3 Stufen, je Stufe eine Terraform-Ladung. Je höher, desto weiter schießen Türme darauf. Höhere Plateaus verdecken die Sicht.</div><div><b>Steuerung</b>Ein Finger verschiebt, zwei Finger zoomen und drehen.</div></div>
-  <h2>Wähle deinen Kommandanten</h2>
-  <div class="cards">${Object.entries(CMDRS).map(([k, c]) => `<button class="card cmd${k === pickCmd ? ' sel' : ''}" data-c="${k}"><span class="em" style="background:${c.col}">${c.em}</span><b>${c.name}</b><span>${c.desc}</span><span>${c.passive}</span></button>`).join('')}</div>
-  <div class="row" style="margin-bottom:12px"><span class="small" style="margin:0;min-width:96px">Schwierigkeit</span><div class="seg" id="dseg">${Object.entries(DIFF).map(([k, v]) => `<button data-d="${k}" class="${k === diff ? 'on' : ''}">${v.name}</button>`).join('')}</div></div>
-  <div class="row"><button class="big" id="go">Einsatz starten</button></div>
-  <p class="small">${best ? `Bester Einsatz: Welle ${best}. ` : ''}© 2026 Krigu87 · 3D-Modelle: Kenney.nl (CC0) · gebaut mit Three.js</p>`);
-  modal.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => { pickCmd = b.dataset.c; store.set('cmd', pickCmd); modal.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('sel', x === b)); sfx('ui'); }));
-  modal.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => { diff = b.dataset.d; store.set('diff', diff); modal.querySelectorAll('[data-d]').forEach((x) => x.classList.toggle('on', x === b)); sfx('ui'); }));
-  $('#go').addEventListener('click', () => { initAudio(); store.set('cmd', pickCmd); store.set('diff', diff); if (store.get('tutDone', false)) { newGame(pickCmd, diff); sfx('horn'); } else tutStart(pickCmd, diff); });
+const SVG_STAR = '<svg class="i" viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6L2.5 9.4l6.6-.8z"/></svg>';
+const starsHtml = (n, of = 3) => `<span class="stars">${Array.from({ length: of }, (_, k) => SVG_STAR.replace('class="i"', `class="i${k < n ? ' f' : ''}"`)).join('')}</span>`;
+const SVG_LOCK = '<svg class="i" viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3h1.5A1.5 1.5 0 0 1 20 11.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 20.5v-9A1.5 1.5 0 0 1 5.5 10zm2.5 0h5V7a2.5 2.5 0 0 0-5 0z"/></svg>';
+const SVG_BACK = '<svg class="i" viewBox="0 0 24 24"><path d="M15.5 3.5 7 12l8.5 8.5 1.8-1.8L10.6 12l6.7-6.7z"/></svg>';
+const saveLabel = (sv) => (sv.level ? `Level ${sv.level} · ${LEVELS[sv.level - 1].name} · Welle ${sv.wave + 1}` : `Freies Spiel · Welle ${sv.wave + 1}`);
+
+// Hauptmenü: Startbild, Musik, Fortsetzen (wenn gespeichert), Spielen (Landkarte), Freies Spiel, Einstellungen
+function mainMenu() {
+  clearWorld(); tutHide();
+  G.state = 'menu'; G.paused = false; musMood('menu');
+  const sv = store.get('save', null);
+  openScreen('main', `<div class="mm"><button class="ib gear" id="gear" aria-label="Einstellungen">${GEAR_SVG}</button>
+  <h1>Dünenwacht</h1>
+  <div class="mmb">
+    ${sv ? `<button class="big" id="mCont">Fortsetzen<small>${saveLabel(sv)}</small></button>` : ''}
+    <button class="${sv ? 'ghost' : 'big'}" id="mPlay">Spielen</button>
+    <button class="ghost" id="mFree">Freies Spiel</button>
+  </div>
+  <p class="mmf">© 2026 Krigu87 · 3D-Modelle: Kenney.nl (CC0) · gebaut mit Three.js</p></div>`);
+  if (sv) $('#mCont').addEventListener('click', () => { initAudio(); sfx('horn'); loadGame(sv); });
+  $('#mPlay').addEventListener('click', () => { initAudio(); sfx('ui'); mapScreen(); });
+  $('#mFree').addEventListener('click', () => { initAudio(); sfx('ui'); levelDialog(0); });
   $('#gear').addEventListener('click', () => { initAudio(); sfx('ui'); settingsMenu('start'); });
 }
+
+// Landkarte der Wüste: 10 Stationen an einem Weg, von unten nach oben
+const MAP_PTS = [[50, 92], [24, 84], [31, 71.5], [64, 66], [80, 54], [53, 46], [22, 39], [31, 26.5], [67, 21], [50, 8]];
+const MAP_ART = `<defs><linearGradient id="mgS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4dcaa"/><stop offset=".55" stop-color="#ecc98e"/><stop offset="1" stop-color="#dfae70"/></linearGradient></defs>
+<rect width="100" height="160" fill="url(#mgS)"/>
+<path d="M0 14C18 8 34 20 54 14S86 6 100 11V0H0z" fill="#c9a6c8" opacity=".35"/>
+<path d="M0 34C22 26 40 40 62 33S88 26 100 30V44C80 40 64 48 42 44S12 40 0 46z" fill="#e6bd80" opacity=".55"/>
+<path d="M0 70C16 64 30 74 50 69S84 60 100 66V78C82 74 66 82 46 78S14 74 0 80z" fill="#f6e0b4" opacity=".6"/>
+<path d="M0 100C20 94 38 106 58 100S88 92 100 97V110C80 106 62 114 40 110S14 106 0 112z" fill="#e3b574" opacity=".5"/>
+<path d="M0 134C18 128 36 140 56 134S88 126 100 131V160H0z" fill="#d9a466" opacity=".45"/>
+<g fill="#b98757"><path d="M8 56l4-5 5 2 2 5H7z"/><path d="M84 32l3-4 4 1 2 4h-9z"/><path d="M88 118l4-6 5 3 1 4H87z"/><path d="M6 128l3-4 4 2 1 3H5z"/><path d="M60 100l3-3 4 2 1 2h-8z"/><path d="M40 12l3-4 4 2 1 3h-8z"/></g>
+<g fill="#a77546"><path d="M12 58l4-3 2 4z"/><path d="M90 120l3-4 3 5z"/></g>
+<g fill="#c890ff"><path d="M75 82l2-4 2 4-2 2z"/><path d="M14 100l1.6-3.2 1.6 3.2-1.6 1.6z"/><path d="M90 12l1.6-3 1.6 3-1.6 1.5z"/></g>
+<g fill="#5f9a4e"><path d="M92 74h1.6v-7h-1.6zM90 70h1.2v-3H90zM94.4 69h1.2v-3h-1.2z"/><path d="M6 148h1.6v-7H6zM4 144h1.2v-3H4zM8.4 143h1.2v-3H8.4z"/><path d="M44 120h1.4v-6H44z"/></g>`;
+function roadPath(pts) { // Catmull-Rom als kubische Bézier-Kurven
+  const P = pts.map(([x, y]) => [x, y * 1.6]); let d = `M${P[0][0]} ${P[0][1]}`;
+  for (let k = 0; k < P.length - 1; k++) {
+    const p0 = P[k - 1] || P[k], p1 = P[k], p2 = P[k + 1], p3 = P[k + 2] || p2;
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += `C${c1.map((v) => v.toFixed(1)).join(' ')} ${c2.map((v) => v.toFixed(1)).join(' ')} ${p2[0]} ${p2[1]}`;
+  }
+  return d;
+}
+function mapScreen(open = 0) {
+  clearWorld(); G.state = 'menu'; musMood('menu');
+  const st = prog(), sum = starSum();
+  let reach = 1; while (reach < LEVELS.length && lvOpen(reach + 1)) reach++;
+  const stations = LEVELS.map((L, k) => {
+    const n = k + 1, ok = lvOpen(n), done = st[k] > 0, cls = done ? 'done' : ok ? 'next' : 'lock';
+    const below = done ? starsHtml(st[k]) : !ok && lvReach(n) && GATE[n] ? `<span class="need">${SVG_STAR}${GATE[n]}</span>` : '';
+    return `<button class="stn ${cls}${L.boss ? ' boss' : ''}" data-l="${n}" style="left:${MAP_PTS[k][0]}%;top:${MAP_PTS[k][1]}%" aria-label="Level ${n}">${ok ? `<b>${n}</b>` : SVG_LOCK}${below}</button>`;
+  }).join('');
+  openScreen('map', `<div class="mtop"><button class="ib" id="mBack" data-back aria-label="Zurück">${SVG_BACK}</button><h2>Wüste</h2><span class="msum">${SVG_STAR}${sum}/${LEVELS.length * 3}</span></div>
+  <div class="mbox"><svg viewBox="0 0 100 160" preserveAspectRatio="none" aria-hidden="true">${MAP_ART}
+  <path d="${roadPath(MAP_PTS)}" class="road"/><path d="${roadPath(MAP_PTS.slice(0, reach))}" class="road on"/><path d="${roadPath(MAP_PTS)}" class="roadc"/></svg>${stations}</div>
+  <p class="mhint">Tippe auf ein Level. Leicht bringt 1 Stern, Normal 2, Schwer 3.</p>`);
+  $('#mBack').addEventListener('click', () => { sfx('ui'); mainMenu(); });
+  modal.querySelectorAll('.stn').forEach((b) => b.addEventListener('click', () => {
+    const n = +b.dataset.l; initAudio();
+    if (lvOpen(n)) { sfx('ui'); levelDialog(n); return; }
+    sfx('deny');
+    toast(!lvReach(n) ? `Schaffe zuerst Level ${n - 1}` : `Für Level ${n} brauchst du ${GATE[n]} Sterne, du hast ${sum}. Spiele frühere Level auf Normal oder Schwer.`, 3.2);
+  }));
+  modal.querySelector('.stn.next')?.scrollIntoView({ block: 'center' }); // im Querformat ist die Karte scrollbar
+  if (open && lvOpen(open)) levelDialog(open);
+}
+
+// Fenster vor dem Start: Schwierigkeit (= Sterne) und Kommandant wählen. n = 0 ist das freie Spiel.
+function levelDialog(n) {
+  const L = n ? LEVELS[n - 1] : null, st = n ? prog()[n - 1] : 0, sv = store.get('save', null), best = store.get('best', 0);
+  let cmd = store.get('cmd', 'vega'); if (!CMDRS[cmd]) cmd = 'vega';
+  let diff = store.get('diff', 'normal'); if (!DIFF[diff]) diff = 'normal';
+  const nt = n ? COMBAT.filter((k) => TOWERS[k].unlock === n) : [];
+  modal.querySelector('.dlg')?.remove();
+  modal.insertAdjacentHTML('beforeend', `<div class="dlg"><div class="panel">
+  <h2>${n ? `Level ${n} · ${L.name}` : 'Freies Spiel'}</h2>
+  <p>${n ? L.text : 'Jedes Mal eine neue Zufallskarte mit den ursprünglichen Türmen und Gegnern. 20 Wellen, danach auf Wunsch endlos.'}</p>
+  ${nt.length ? `<div class="newt">${nt.map((k) => `<img src="${THUMB[k]}" alt=""><span><b>Neuer Turm: ${TOWERS[k].name}</b>${TOWERS[k].desc}</span>`).join('')}</div>` : ''}
+  <p class="small lvinfo">${n ? `${L.waves} Wellen · ${st ? `Bisher ${starsHtml(st)}` : 'Noch nicht geschafft'}` : best ? `Bester Einsatz: Welle ${best}` : ''}</p>
+  <div class="lbl">Schwierigkeit</div>
+  <div class="seg dseg">${Object.entries(DIFF).map(([k, v]) => `<button data-d="${k}" class="${k === diff ? 'on' : ''}">${v.name}${n ? starsHtml(STARS[k], STARS[k]) : ''}</button>`).join('')}</div>
+  <div class="lbl">Kommandant</div>
+  <div class="cmds">${Object.entries(CMDRS).map(([k, c]) => `<button class="cmdb${k === cmd ? ' sel' : ''}" data-c="${k}"><span class="em" style="background:${c.col}">${c.em}</span>${c.name.split(' ').pop()}</button>`).join('')}</div>
+  <p class="small cmdtxt" id="cmdTxt"></p>
+  ${sv ? '<p class="small warn">Dein gespeichertes Spiel wird dabei ersetzt.</p>' : ''}
+  <div class="row"><button class="big" id="lvGo">Start</button><button class="ghost" id="lvBack" data-back="2">Zurück</button></div></div></div>`);
+  const D = modal.querySelector('.dlg');
+  const showCmd = () => { const c = CMDRS[cmd]; $('#cmdTxt').textContent = `${c.name}. ${c.desc} ${c.passive}`; };
+  showCmd();
+  D.querySelectorAll('[data-c]').forEach((b) => b.addEventListener('click', () => { cmd = b.dataset.c; store.set('cmd', cmd); D.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('sel', x === b)); showCmd(); sfx('ui'); }));
+  D.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => { diff = b.dataset.d; store.set('diff', diff); D.querySelectorAll('[data-d]').forEach((x) => x.classList.toggle('on', x === b)); sfx('ui'); }));
+  $('#lvBack').addEventListener('click', () => { sfx('ui'); D.remove(); });
+  $('#lvGo').addEventListener('click', () => {
+    initAudio(); store.set('cmd', cmd); store.set('diff', diff);
+    if (!store.get('tutDone', false)) { tutStart(cmd, diff, { level: n }); return; } // beim allerersten Spiel zuerst das Tutorial
+    startGame(n, cmd, diff);
+  });
+}
+function startGame(n, cmd, diff) {
+  newGame(cmd, diff, false, n); sfx('horn');
+  if (n) toast(`Level ${n} · ${LEVELS[n - 1].name}`, 2.6);
+  saveGame();
+}
+
+// Spielstand: vor jeder Welle und beim Verlassen in der Bauphase. Ein Speicherplatz.
+function saveGame() {
+  if (G.tut || G.state !== 'build' || !G.cmd) return;
+  store.set('save', {
+    v: 1, level: G.level, seed: G.seed, cmd: G.cmd, diff: G.diff, wave: G.wave, crystals: G.crystals, lives: G.lives, maxLives: G.maxLives, charges: G.charges,
+    kills: G.kills, endless: G.endless, mods: G.mods, used: [...G.usedCards], cardsDue: !!G.cardsDue,
+    cells: cells.map((c) => c.type + c.lv + c.paid).join(','), towers: G.towers.map((t) => [t.type, t.level, t.i, t.kills || 0, t.invested, t.fresh || 0]),
+  });
+}
+const clearSave = () => store.set('save', null);
+function loadGame(sv) {
+  try {
+    newGame(sv.cmd, sv.diff, false, sv.level, sv.seed);
+    Object.assign(G, { wave: sv.wave, crystals: sv.crystals, lives: sv.lives, maxLives: sv.maxLives, charges: sv.charges, kills: sv.kills, endless: sv.endless, mods: sv.mods, usedCards: new Set(sv.used), cardsDue: sv.cardsDue });
+    sv.cells.split(',').forEach((code, i) => { const c = cells[i]; c.type = code[0]; c.lv = +code[1]; c.paid = +code[2]; c.h = c.type === 'p' ? HL[c.lv] / GY : 1; });
+    for (const [type, level, i, kills, invested, fresh] of sv.towers) addTower(type, i, { level, kills, invested, fresh });
+    terrainChanged(false); updateHud();
+    toast(`${saveLabel(sv)}`, 2.4);
+    if (sv.cardsDue) setTimeout(showCards, 500);
+  } catch (err) { console.error(err); clearSave(); toast('Spielstand konnte nicht geladen werden'); mainMenu(); }
+}
+
 function pauseMenu() {
   G.paused = true; closeSheet();
-  openModal(`<h2>Pause</h2><p>Welle ${G.wave} · ${G.kills} Abschüsse · ${G.towers.length} Türme</p>
-  <div class="stack"><button class="big" id="resume" data-back>Weiter</button><button class="ghost" id="pSet">Einstellungen</button><button class="ghost" id="restart">Einsatz beenden</button></div>`);
+  openModal(`<h2>Pause</h2><p>${G.level ? `Level ${G.level} · ` : G.tut ? 'Tutorial · ' : ''}Welle ${G.wave} · ${G.kills} Abschüsse · ${G.towers.length} Türme</p>
+  <div class="stack"><button class="big" id="resume" data-back>Weiter</button><button class="ghost" id="pSet">Einstellungen</button><button class="ghost" id="restart">Zum Hauptmenü</button></div>
+  ${G.tut ? '' : '<p class="small">Gespeichert wird vor jeder Welle. Im Hauptmenü geht es mit «Fortsetzen» weiter.</p>'}`);
   $('#pSet').addEventListener('click', () => { initAudio(); sfx('ui'); settingsMenu('pause'); });
   $('#resume').addEventListener('click', () => { G.paused = false; closeModal(); });
   $('#restart').addEventListener('click', (ev) => {
-    const b = ev.currentTarget; if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Wirklich beenden? Nochmal tippen'; b.style.color = '#ffb3bb'; sfx('ui'); return; }
-    clearWorld(); startMenu();
+    const b = ev.currentTarget;
+    if (G.state === 'wave' && !G.tut && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Die laufende Welle geht verloren. Nochmal tippen'; b.style.color = '#ffb3bb'; sfx('ui'); return; }
+    saveGame(); mainMenu();
   });
 }
 // Einstellungen (Zahnrad): Musik und Geräusche getrennt, Vibration nur wo möglich, Tutorial nochmal
@@ -1254,7 +1553,7 @@ function settingsMenu(from) {
   <div class="srow"><b>Grafik</b>${qualSeg()}</div>
   <p class="small shint">Hoch: mit Leuchten und Miniatur-Unschärfe. Niedrig: schärfer, schont den Akku. Ruckelt es, stellt das Spiel selbst herunter.</p>
   ${from === 'start' ? '<div class="srow"><b>Tutorial</b><button class="ghost" id="sTut">Nochmal spielen</button></div>' : ''}
-  </div><div class="row"><button class="big" id="sBack" data-back>Zurück</button></div>`);
+  </div><div class="row"><button class="big" id="sBack" data-back>Zurück</button></div>`, from === 'start' ? 'scr mainbg' : '');
   bindQual();
   const flip = (id, get, set) => $(id).addEventListener('click', (ev) => { const v = !get(); set(v); const b = ev.currentTarget; b.classList.toggle('on', v); b.textContent = v ? 'An' : 'Aus'; b.setAttribute('aria-pressed', v); sfx('ui'); });
   flip('#sMus', () => SET.musOn, (v) => { SET.musOn = v; store.set('musOn', v); musSync(); });
@@ -1262,37 +1561,59 @@ function settingsMenu(from) {
   if (canVib) flip('#sVib', () => SET.vib, (v) => { SET.vib = v; store.set('vib', v); vib(30); });
   $('#sMusV').addEventListener('input', (ev) => { SET.musVol = ev.target.value / 100; store.set('musVol', SET.musVol); musSync(); });
   $('#sSndV').addEventListener('input', (ev) => { SND.vol = ev.target.value / 100; store.set('sndVol', SND.vol); if (SND.out) SND.out.gain.value = 0.3 * SND.vol; sfx('ui'); });
-  if (from === 'start') $('#sTut').addEventListener('click', () => { initAudio(); tutStart(store.get('cmd', 'vega'), store.get('diff', 'normal')); });
-  $('#sBack').addEventListener('click', () => { sfx('ui'); if (from === 'pause') pauseMenu(); else startMenu(); });
+  if (from === 'start') $('#sTut').addEventListener('click', () => { initAudio(); tutStart(store.get('cmd', 'vega'), store.get('diff', 'normal'), null); });
+  $('#sBack').addEventListener('click', () => { sfx('ui'); if (from === 'pause') pauseMenu(); else mainMenu(); });
 }
 function showCards() {
   if (G.state !== 'build') return;
   G.state = 'cards'; closeSheet();
-  const pool = CARDS.filter((c) => !(c.once && G.usedCards.has(c.id)));
+  const pool = CARDS.filter((c) => !(c.once && G.usedCards.has(c.id)) && (!c.tw || towerOk(c.tw)));
   const hand = []; while (hand.length < 3 && pool.length) hand.push(pool.splice((Math.random() * pool.length) | 0, 1)[0]);
+  G.cardsDue = true;
   openModal(`<h2>Welle ${G.wave} gehalten</h2><p>${G.tut ? 'Nach jeder Welle wählst du <b>1 von 3 Karten</b>. Die Verbesserung gilt für den ganzen Einsatz.' : 'Wähle eine Verbesserung für den Rest des Einsatzes.'}</p>
   <div class="cards">${hand.map((c) => `<button class="card" data-id="${c.id}"><span class="tag ${c.tc || ''}">${c.tag}</span><b>${c.t}</b><span>${c.d}</span></button>`).join('')}</div>`);
   modal.querySelectorAll('[data-id]').forEach((b) => b.addEventListener('click', () => {
     const c = CARDS.find((x) => x.id === b.dataset.id); c.f(G.mods); G.usedCards.add(c.id); sfx('up');
-    closeModal(); G.state = 'build'; updateHud();
+    closeModal(); G.state = 'build'; G.cardsDue = false; updateHud(); saveGame();
   }));
 }
 function endStats() { return `<div class="statline"><div><b>${G.wave}</b><span>Wellen</span></div><div><b>${G.kills}</b><span>Abschüsse</span></div><div><b>${G.towers.length}</b><span>Türme</span></div></div>`; }
 function gameOver() {
   if (G.state === 'over') return;
-  G.state = 'over'; const best = Math.max(store.get('best', 0), G.wave - 1); store.set('best', best); closeSheet();
+  G.state = 'over'; clearSave(); closeSheet();
+  if (!G.level) store.set('best', Math.max(store.get('best', 0), G.wave - 1));
   shake(0.6); boom(new THREE.Vector3(wx(BASE), 1, wz(BASE)), 2.5, true); vib([120, 60, 240]);
   setTimeout(() => {
-    openModal(`<h2>Die Festung ist gefallen</h2><p>Du hast ${G.wave - 1} Wellen gehalten. Jeder Einsatz erzeugt eine neue Karte.</p>${endStats()}<div class="row"><button class="big" id="again">Neuer Einsatz</button></div>`);
-    $('#again').addEventListener('click', () => { clearWorld(); startMenu(); });
+    if (G.level) {
+      openModal(`<h2>Die Festung ist gefallen</h2><p>Level ${G.level} · ${LV().name}: ${G.wave - 1} von ${G.maxWave} Wellen gehalten.</p>${endStats()}<div class="row"><button class="big" id="again">Nochmal</button><button class="ghost" id="toMap" data-back>Zur Karte</button></div>`);
+      $('#again').addEventListener('click', () => { initAudio(); startGame(G.level, G.cmd, G.diff); });
+      $('#toMap').addEventListener('click', () => { sfx('ui'); mapScreen(); });
+    } else {
+      openModal(`<h2>Die Festung ist gefallen</h2><p>Du hast ${G.wave - 1} Wellen gehalten. Jedes freie Spiel erzeugt eine neue Karte.</p>${endStats()}<div class="row"><button class="big" id="again" data-back>Zum Hauptmenü</button></div>`);
+      $('#again').addEventListener('click', () => mainMenu());
+    }
   }, 1200);
 }
 function victory() {
-  G.state = 'won'; store.set('best', Math.max(store.get('best', 0), 20)); sfx('win');
+  G.state = 'won'; clearSave(); sfx('win');
   for (let k = 0; k < 6; k++) setTimeout(() => sparks(new THREE.Vector3(wx(BASE) + rnd(-1, 1), 2.5, wz(BASE) + rnd(-1, 1)), 30, rnd(1, 4), rnd(1, 4), rnd(1, 4), 3, 0.2, 1.2), k * 250);
-  openModal(`<h2>Sieg! Die Dünen sind sicher.</h2><p>Alle 20 Wellen abgewehrt. Willst du sehen, wie lange du im Endlosmodus durchhältst?</p>${endStats()}<div class="row"><button class="big" id="endless">Endlos weiterspielen</button><button class="ghost" id="again">Neuer Einsatz</button></div>`);
-  $('#endless').addEventListener('click', () => { G.endless = true; closeModal(); G.state = 'build'; showCards(); updateHud(); });
-  $('#again').addEventListener('click', () => { clearWorld(); startMenu(); });
+  if (!G.level) {
+    store.set('best', Math.max(store.get('best', 0), 20));
+    openModal(`<h2>Sieg! Die Dünen sind sicher.</h2><p>Alle 20 Wellen abgewehrt. Willst du sehen, wie lange du im Endlosmodus durchhältst?</p>${endStats()}<div class="row"><button class="big" id="endless">Endlos weiterspielen</button><button class="ghost" id="again">Zum Hauptmenü</button></div>`);
+    $('#endless').addEventListener('click', () => { G.endless = true; closeModal(); G.state = 'build'; showCards(); updateHud(); });
+    $('#again').addEventListener('click', () => mainMenu());
+    return;
+  }
+  const n = G.level, st = STARS[G.diff], better = setStars(n, st), next = n < LEVELS.length ? n + 1 : 0, go = next && lvOpen(next);
+  const nt = next ? COMBAT.filter((k) => TOWERS[k].unlock === next) : [];
+  const info = !next ? 'Du hast die Wüste befreit! Weitere Länder folgen.'
+    : go ? `Level ${next} ist frei${nt.length ? `, dort gibt es den neuen ${TOWERS[nt[0]].name}` : ''}.`
+      : `Für Level ${next} brauchst du ${GATE[next]} Sterne, du hast ${starSum()}. Spiele frühere Level auf Normal oder Schwer.`;
+  openModal(`<h2>Level ${n} geschafft!</h2><div class="bigstars">${starsHtml(st)}</div><p>${better ? 'Neuer Bestwert. ' : ''}${info}</p>${endStats()}
+  <div class="row">${go ? `<button class="big" id="nextLv">Weiter zu Level ${next}</button>` : ''}<button class="${go ? 'ghost' : 'big'}" id="toMap" data-back>Zur Karte</button><button class="ghost" id="again">Nochmal</button></div>`);
+  if (go) $('#nextLv').addEventListener('click', () => { sfx('ui'); mapScreen(next); });
+  $('#toMap').addEventListener('click', () => { sfx('ui'); mapScreen(); });
+  $('#again').addEventListener('click', () => { initAudio(); startGame(n, G.cmd, G.diff); });
 }
 
 // ---------------------------------------------------------------- Tutorial (erstes Spiel, feste Übungskarte)
@@ -1311,23 +1632,23 @@ const sheetOn = (i) => G.sel === i && sheet.classList.contains('open');
 const TUT_STEPS = [
   { view: () => ({ t: 'Willkommen! Die Ufos kommen aus dem <b>Portal</b> oben und folgen dem leuchtenden Weg zu deiner <b>Festung</b> unten. Jedes Ufo, das ankommt, kostet Leben.', mk: [SPAWN, BASE], next: true, mid: true }) },
   { view: () => ({ t: 'Das <b>Herz</b> oben zeigt die Leben deiner Festung. Jedes Ufo, das ankommt, kostet Leben (Panzer 2, Mutterschiff 6). Bei 0 ist der Einsatz verloren.', hl: '#cHp', next: true }) },
-  { view: () => ({ t: 'Daneben: <b>Kristalle</b> sind dein Geld, <b>Ladungen</b> brauchst du für Plateaus, rechts steht die <b>Welle</b> (0 von 20). Tippst du eine Anzeige an, erklärt sie sich kurz.', hl: '#cCr,#cTf,#cWv', next: true }) },
+  { view: () => ({ t: 'Daneben: <b>Kristalle</b> sind dein Geld, <b>Ladungen</b> brauchst du für Plateaus, rechts steht die <b>Welle</b>. Tippst du eine Anzeige an, erklärt sie sich kurz.', hl: '#cCr,#cTf,#cWv', next: true }) },
   {
     tap: [TA], act: ['build:speer', 'pok'], done: () => !!cells[TA].tower,
-    view: () => G.place && G.place.i === TA ? { t: 'Der Kreis zeigt die <b>Reichweite</b>. Das Rot erklären wir gleich. Tippe auf <b>✓ Bauen</b>.', hl: '[data-act="pok"]' }
-      : sheetOn(TA) ? { t: 'Wähle den <b>Speerwerfer</b>. Er trifft Bodengegner und Flieger.', hl: '[data-act="build:speer"]' }
+    view: () => G.place && G.place.i === TA && G.place.type === 'speer' ? { t: 'Der Kreis zeigt die <b>Reichweite</b>, unten stehen die Werte. Tippe auf <b>✓ Bauen</b>.', hl: '[data-act="pok"]' }
+      : sheetOn(TA) ? { t: 'Unten siehst du alle Türme. Tippe auf den <b>Speer</b>: Dann siehst du, was er kann.', hl: '[data-act="build:speer"]' }
         : { t: 'Bau deinen ersten Turm: Tippe auf das blinkende Feld neben dem Weg.', mk: [TA] },
   },
   { enter: () => closeSheet(), view: () => ({ t: 'Wichtig: Auf den <b>Weg</b> darf kein Turm. Auf <b>Felsen</b> und <b>Kristalladern</b> auch nicht.', mk: [TW, TR, TK], next: true }) },
   {
     tap: [TB], act: ['raise'], done: () => cells[TB].type === 'p',
-    view: () => sheetOn(TB) ? { t: 'Tippe auf <b>Plateau errichten</b>. Das kostet 1 Terraform-Ladung und 10 Kristalle.', hl: '[data-act="raise"]' }
+    view: () => sheetOn(TB) ? { t: 'Tippe vorne in der Leiste auf <b>Plateau</b>. Das kostet 1 Terraform-Ladung und 10 Kristalle.', hl: '[data-act="raise"]' }
       : { t: 'Den Weg änderst du mit <b>Plateaus</b>. Tippe auf das blinkende Feld auf dem Weg.', mk: [TB] },
   },
   { enter: () => closeSheet(), view: () => ({ t: 'Siehst du? Die Ufos nehmen jetzt einen <b>Umweg</b>. Ein längerer Weg gibt deinen Türmen mehr Zeit. Ganz versperren lässt sich der Weg aber nie.', next: true }) },
   {
     tap: [TB], act: ['raise'], done: () => cellLv(TB) >= 2,
-    view: () => sheetOn(TB) ? { t: 'Tippe auf <b>Erhöhen auf Stufe 2</b>. Bis Stufe 3 ist möglich.', hl: '[data-act="raise"]' }
+    view: () => sheetOn(TB) ? { t: 'Tippe auf <b>Erhöhen</b>. Bis Stufe 3 ist möglich.', hl: '[data-act="raise"]' }
       : { t: 'Plateaus kann man erhöhen. Tippe nochmal auf dein Plateau.', mk: [TB] },
   },
   { view: () => ({ t: 'Türme auf Plateaus schießen <b>weiter</b>: Stufe 1 +30 %, Stufe 2 +45 %, Stufe 3 +60 %. Aber höhere Plateaus <b>verdecken</b> tiefer stehenden Türmen die Sicht.', next: true }) },
@@ -1350,7 +1671,7 @@ const TUT_STEPS = [
         : { t: `Dein Turm schießt von selbst. Probier jetzt deine Fähigkeit aus: Tippe unten links auf <b>${CMDRS[G.cmd].ab}</b>.`, hl: '#ability' },
   },
   { done: () => G.state === 'build', view: () => ({ hide: true, hl: '#modal .card' }) },
-  { view: () => ({ t: 'Geschafft! Halte 20 Wellen durch, bevor deine Festung alle Leben verliert. Alle 5 Wellen kommt ein Mutterschiff. Ein Finger verschiebt die Karte, zwei Finger zoomen und drehen.', next: true, btn: 'Los geht’s' }) },
+  { view: () => ({ t: 'Geschafft! In jedem Level hältst du alle Wellen durch, bevor die Festung alle Leben verliert. Ein Finger verschiebt die Karte, zwei Finger zoomen und drehen.', next: true, btn: 'Los geht’s' }) },
 ];
 const TUT_AB = {
   vega: 'Tippe sie an und dann auf ein Feld: Ein Strahl aus dem All trifft dort alle Ufos mit großem Schaden.',
@@ -1359,17 +1680,18 @@ const TUT_AB = {
 };
 // Reichweite eines Turms zeigen, ohne das Baumenü zu öffnen (damit man im Tutorial das Spielfeld sieht)
 function tutRange(i) { closeSheet(); const t = cells[i].tower; if (!t) return; placeMarker(selMarker, i); const st = tStats(t); showRange(i, st.range, st.air); }
-const TUT = { on: false, k: 0, cmd: 'vega', diff: 'normal', v: {}, key: '', mk: [], hl: [], mat: null };
-function tutStart(cmd, diff) {
+const TUT = { on: false, k: 0, cmd: 'vega', diff: 'normal', after: null, v: {}, key: '', mk: [], hl: [], mat: null };
+// after: { level: n } startet danach das Level n (0 = freies Spiel), null führt zurück ins Hauptmenü
+function tutStart(cmd, diff, after = null) {
   newGame(cmd, diff, true);
-  Object.assign(TUT, { on: true, cmd, diff }); $('#toast').classList.remove('show'); toastT = 0;
+  Object.assign(TUT, { on: true, cmd, diff, after }); $('#toast').classList.remove('show'); toastT = 0;
   document.body.classList.add('tut'); $('#tut').hidden = false; tutGo(0); sfx('horn');
 }
 function tutGo(k) {
   if (k >= TUT_STEPS.length) { tutFinish(); return; }
   TUT.k = k; TUT.key = ''; const s = TUT_STEPS[k]; if (s.enter) s.enter(); tutTick(0);
 }
-function tutFinish() { store.set('tutDone', true); const { cmd, diff } = TUT; tutHide(); newGame(cmd, diff); sfx('horn'); }
+function tutFinish() { store.set('tutDone', true); const { cmd, diff, after } = TUT; tutHide(); if (after) startGame(after.level, cmd, diff); else mainMenu(); }
 function tutHide() {
   TUT.on = false; document.body.classList.remove('tut'); const el = $('#tut'); if (el) el.hidden = true;
   for (const m of TUT.mk) m.visible = false; for (const e of TUT.hl) e.classList.remove('thl'); TUT.hl = [];
@@ -1421,7 +1743,7 @@ function armBack() { const d = (history.state && history.state.dw) || 0; for (le
 function handleBack() {
   if (tipT > 0) { hideTip(); return; }
   if (G.arming) { G.arming = false; $('#ability').classList.remove('arm'); return; }
-  if (modal.classList.contains('open')) { const b = modal.querySelector('[data-back]'); if (b) b.click(); return; }
+  if (modal.classList.contains('open')) { const b = modal.querySelector('[data-back="2"]') || modal.querySelector('[data-back]'); if (b) b.click(); return; }
   if (G.place) { const k = G.place.i; cancelPlace(); openSheet(k); return; }
   if (sheet.classList.contains('open')) { closeSheet(); return; }
   if ((G.state === 'build' || G.state === 'wave') && !G.paused) pauseMenu();
@@ -1434,16 +1756,27 @@ function clearWorld() {
   for (const e of G.enemies || []) { scene.remove(e.grp); e.mat.dispose(); }
   for (const t of G.towers || []) { scene.remove(t.g); t.mat.dispose(); }
   for (const s of G.shots || []) scene.remove(s.m);
+  G.enemies = []; G.towers = []; G.shots = []; G.queue = [];
   closeSheet();
 }
-function newGame(cmd, diff, tut = false) {
+// Feste Karte eines Levels: Ränder und Deko aus dem Seed, das Spielfeld aus der Vorlage
+function levelMap(L) {
+  let sx = CXI, bx = CXI; L.map.forEach((r, z) => [...r].forEach((ch, x) => { if (ch === 'S') sx = x; if (ch === 'B') bx = x; }));
+  setSpawnBase(sx, bx); genMap(L.seed);
+  L.map.forEach((r, z) => [...r].forEach((ch, x) => {
+    const c = cells[z * W + x]; c.lv = 0; c.h = 1; c.paid = 0; c.type = { '.': 'g', r: 'r', c: 'c', 1: 'p', 2: 'p', S: 's', B: 'b' }[ch];
+    if (c.type === 'p') { c.lv = +ch; c.h = HL[c.lv] / GY; }
+  }));
+}
+function newGame(cmd, diff, tut = false, level = 0, seed = null) {
   clearWorld();
-  Object.assign(G, freshState(cmd, diff)); G.tut = tut;
-  if (tut) tutMap(); else { G.seed = (Math.random() * 1e9) | 0; genMap(G.seed); }
+  Object.assign(G, freshState(cmd, diff)); G.tut = tut; G.level = level; G.maxWave = level ? LEVELS[level - 1].waves : tut ? 1 : 20;
+  if (level) { const L = LEVELS[level - 1]; levelMap(L); G.seed = L.seed; G.crystals = L.cr + DIFF[diff].cr; }
+  else { setSpawnBase(CXI, CXI); if (tut) tutMap(); else { G.seed = seed ?? (Math.random() * 1e9) | 0; genMap(G.seed); } }
   G.dist = bfs(); computeRoad(); rebuildTerrain(); rebuildPicks(); updateMaxLv(); terrainVer++; buildLandmarks();
   const c = CMDRS[cmd]; $('#ability .em').textContent = c.em; $('#ability .em').style.background = c.col; $('#ability small').textContent = c.ab;
   closeModal(); updateHud(); fitCamera();
-  if (!tut) toast('Tippe auf ein Feld, um zu bauen', 2.6);
+  if (!tut && !level) toast('Tippe auf ein Feld, um zu bauen', 2.6);
   musMood('build');
 }
 function fitCamera() {
@@ -1510,8 +1843,12 @@ function update(dt) {
   if (G.enemies.some((e) => !e.alive)) G.enemies = G.enemies.filter((e) => e.alive);
   for (const t of G.towers) {
     t.recoil = Math.max(0, (t.recoil || 0) - dt * 7);
-    if (TOWERS[t.type].eco) { if (Math.random() < dt * 3) GLOW.emit(t.g.position.x + rnd(-0.2, 0.2), topY(t.i) + 0.3, t.g.position.z + rnd(-0.2, 0.2), 0, rnd(0.4, 1), 0, 2.4, 1.2, 3.4, 0.1, 0.02, 0.9); continue; }
-    const s = tStats(t); t.cd -= dt; const e = findTarget(t, s);
+    const d = TOWERS[t.type];
+    if (d.eco) { if (Math.random() < dt * 3) GLOW.emit(t.g.position.x + rnd(-0.2, 0.2), topY(t.i) + 0.3, t.g.position.z + rnd(-0.2, 0.2), 0, rnd(0.4, 1), 0, 2.4, 1.2, 3.4, 0.1, 0.02, 0.9); continue; }
+    const s = tStats(t); t.cd -= dt;
+    if (d.reveal) { radarScan(t, s); t.yaw += dt * 1.4; continue; }
+    if (d.pulse) { if (t.cd <= 0 && frostPulse(t, s)) t.cd = 1 / s.rate; continue; }
+    const e = findTarget(t, s);
     if (e) {
       const ang = Math.atan2(e.pos.x - t.g.position.x, e.pos.z - t.g.position.z);
       let d = ang - t.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); t.yaw += d * Math.min(1, dt * 14);
@@ -1543,6 +1880,7 @@ function frame(now) {
     if (t.pop > 0) { t.pop -= dt; const k = Math.max(0, t.pop) / 0.4; t.g.scale.setScalar(TS * (1 + Math.sin(k * Math.PI) * 0.12)); }
     t.head.rotation.y = t.yaw; t.w.position.z = -t.recoil * 0.08;
     t.mat.emissiveIntensity = G.overload > 0 ? 0.35 + Math.sin(time * 12) * 0.15 : 0;
+    if (t.dish) t.dish.rotation.z = time * 2.2;
     if (t.orb) { t.orb.scale.setScalar(1 + Math.sin(time * 5 + t.i) * 0.15); t.orb.position.y = TPL[TOWERS[t.type].weapon].h * TOWERS[t.type].ws + 0.12 + Math.sin(time * 2 + t.i) * 0.03; }
   }
   if (portal) {
@@ -1570,7 +1908,7 @@ function frame(now) {
   hudT -= dt; if (hudT <= 0 && G.state === 'wave') { hudT = 0.25; updateHud(); }
   if (G.cmd) hudFrame();
   if (TUT.on) tutTick(time);
-  render();
+  if (!modal.classList.contains('scr')) render(); // Hauptmenü und Landkarte decken alles ab
   // automatische Grafikanpassung bei Ruckeln
   fpsN++; fpsT += dt;
   if (fpsT > 2.5) {
@@ -1592,10 +1930,10 @@ function frame(now) {
     G.seed = 12345; genMap(G.seed); G.dist = bfs(); computeRoad(); rebuildTerrain(); rebuildPicks(); updateMaxLv(); terrainVer++; buildLandmarks();
     applyQuality(); fitCamera();
     requestAnimationFrame((t) => { last = t; frame(t); });
-    startMenu(); G.state = 'menu';
+    mainMenu();
     $('#loading').style.opacity = '0'; setTimeout(() => $('#loading').remove(), 600);
   } catch (err) {
     console.error(err); $('#loading').classList.add('err'); $('#ldTxt').textContent = 'Laden fehlgeschlagen: ' + (err && err.message ? err.message : err);
   }
 })();
-window.__dw = { update, waveDone, showCards, G, startWave, spawnEnemy, openSheet, cells: () => cells, TOWERS, useAbility, orbital, canBlock, camera, controls, scene, render, startPlace, movePlace, confirmPlace, cancelPlace, losClear, tStats, sellValue, findTarget, terrainChanged, tap, pick, TUT, tutStart, tutGo, settingsMenu, cxz, MUSIC, MUS, musSync, SND, handleBack };
+window.__dw = { update, waveDone, showCards, G, startWave, spawnEnemy, openSheet, cells: () => cells, TOWERS, useAbility, orbital, canBlock, camera, controls, scene, render, startPlace, movePlace, confirmPlace, cancelPlace, losClear, tStats, sellValue, findTarget, terrainChanged, tap, pick, TUT, tutStart, tutGo, settingsMenu, cxz, MUSIC, MUS, musSync, SND, handleBack, LEVELS, levelWave, makeWave, startGame, mainMenu, mapScreen, levelDialog, saveGame, loadGame, victory, gameOver, prog, setStars, ENEMIES, hurt, effWave };
