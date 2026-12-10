@@ -1,6 +1,6 @@
 // Dünenwacht Service Worker: macht die App nach dem ersten Start offline spielbar.
 // Erzeugt von tools/make_sw.py, nicht von Hand bearbeiten.
-const CACHE = 'duenenwacht-594a8b48ba9a';
+const CACHE = 'duenenwacht-f10a8bb89b41';
 const FILES = ['./',
   './game.js',
   './icon-180.png',

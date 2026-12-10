@@ -48,7 +48,7 @@ python3 -m http.server 8000
   - Karte: `genMap()`, Feldtypen `g` Sand, `p` Plateau, `r` Felsen, `c` Kristallader, `s` Portal, `b` Festung; jedes Feld hat `lv` (Plateau-Stufe 0–3) und `paid` (selbst bezahlte Stufen); `bfs()` Abstandsfeld zur Festung, `flowNext()`, `routeList()`, `computeRoad()`, `rebuildTerrain()` und `putColumn()` (InstancedMesh, Plateaus als gestapelte Stufen), Höhen in `HL`
   - Sichtlinie: `losClear()` und `updateMaxLv()`
   - Türme: `towerModel()`, `towerMat()`, `tStats()` (auch `slow`, `corrode`), `findTarget()` (mit Sichtlinie, getarnte Gegner nur mit `revealT > 0`), `fire()`, `frostPulse()`, `radarScan()`, `slowDown()` (der stärkste Bremseffekt zählt)
-  - Gegner: `spawnEnemy(type, from)` (`from` = Boss, der Raser absetzt), `updateEnemy()`, `hurt()` (Panzerung minus Säure `e.corr` minus Karte, Radar-Markierung `G.mods.mark`), `kill()`, `leak()`
+  - Gegner: `spawnEnemy(type, from)` (`from` = Boss, der Raser absetzt; gepanzerte Gegner bekommen in `e.arm` eine Panzerungsanzeige: Schild `shieldGeo` und Leiste, Länge = (Panzerung − Säure) / Panzerung, verschwindet bei 0 mit kleinem Effekt), `updateEnemy()`, `hurt()` (Panzerung minus Säure `e.corr` minus Karte, Radar-Markierung `G.mods.mark`), `kill()`, `leak()`
   - Wellen: `startWave()` (speichert vorher), `waveDone()` (Sieg bei `G.maxWave`), `showCards()` (`G.cardsDue`, damit die Kartenwahl auch nach dem Laden kommt)
   - Menüs: `openModal()` (Fenster über dem Spiel), `openScreen()` (ganzer Bildschirm, `#modal.scr`, dann wird die 3D-Szene nicht gezeichnet), `mainMenu()`, `mapScreen()` (SVG-Landkarte `MAP_ART`, Stationen `MAP_PTS` in Prozent, Weg `roadPath()`), `levelDialog(n)` (n = 0 freies Spiel), `startGame()`, `pauseMenu()`, `gameOver()`, `victory()` (Sterne)
   - Speichern: `saveGame()` (nur in der Bauphase, nicht im Tutorial; vor jeder Welle, beim Verlassen, bei `pagehide`), `loadGame()`, `clearSave()`; ein Speicherplatz `dw_save`. Bei Sieg oder Niederlage wird er gelöscht.
@@ -57,7 +57,7 @@ python3 -m http.server 8000
   - Info-Fenster: `TIPS` und `showTip()`, erscheinen beim Antippen der Anzeigen oben.
   - Zurück-Taste (Android): `armBack()` legt zwei Einträge im Verlauf an (nur nach einem Antippen, sonst überspringt Chrome sie), `handleBack()` schließt der Reihe nach Info-Fenster, Zielwahl, Fenster (Knopf mit `data-back`), Bauvorschau, Baumenü, sonst öffnet es die Pause.
   - Tutorial: `tutMap()` (feste Übungskarte), `TUT_STEPS` (Schritte mit Text, blinkenden Feldern `mk`, leuchtenden Knöpfen `hl`, erlaubten Feldern `tap` und Aktionen `act`), `tutStart()`, `tutTick()` (läuft jedes Bild), `tutFinish()`. `G.tut` markiert den Übungseinsatz (Übungswelle mit 4 Spähern). Gespeichert wird nur `dw_tutDone`.
-  - Bauleiste: `setSheet()` (zeichnet nur neu, wenn sich das HTML ändert, und behält die Wischposition), `barHtml()` (alle freigeschalteten Türme nebeneinander, dazu Plateau/Erhöhen/Absenken; auf einem Feld der Route steht «Plateau» vorne), `statItems()`, `openSheet()`, Bauvorschau `startPlace()` / `movePlace()` / `renderPlace()` / `confirmPlace()` / `cancelPlace()`, `addTower()` (Bauen und Laden), Reichweitenanzeige `showRange()`, `sellValue()`, der Klick-Handler (build, pok, pcancel, raise, lower, upgrade, sell), HUD
+  - Bauleiste: `setSheet()` (zeichnet nur neu, wenn sich das HTML ändert, und behält die Wischposition), `barHtml()` (alle freigeschalteten Türme nebeneinander, dazu Plateau/Erhöhen/Absenken; Plateau-Knöpfe stehen immer vorne links, Krigu fand wechselnde Seiten verwirrend), `statItems()`, `openSheet()`, Bauvorschau `startPlace()` / `movePlace()` / `renderPlace()` / `confirmPlace()` / `cancelPlace()`, `addTower()` (Bauen und Laden), Reichweitenanzeige `showRange()`, `sellValue()`, der Klick-Handler (build, pok, pcancel, raise, lower, upgrade, sell), HUD
   - Hauptschleife: `frame()` und `update()`
 - `lib/`: Three.js r170 (MIT-Lizenz) und die benötigten Zusatzmodule
 - `models/`: GLB-Modelle; `Textures/desert.png`, `tower.png` und `enemy.png` sind umgefärbte Versionen von `colormap.png`. Dazu Varianten für die neuen Türme (`tower-frost/-saeure/-radar.png`) und Gegner (`enemy-gelb/-stahl/-violett/-boss.png`), geladen in `MAT.tv` und `MAT.ev`.
@@ -74,7 +74,7 @@ python3 -m http.server 8000
 - Umleiten geht nur mit Plateaus: Türme dürfen nicht auf ein Feld der aktuellen Route gebaut werden, neben die Route schon (auf Sand oder Plateaus). Ein Turm auf Sand blockiert sein Feld, ändert die aktuelle Route aber nie.
 - Plateaus: bis zu 3 Stufen (Oberkanten 0.9 / 1.4 / 1.9). Jede Stufe kostet 1 Terraform-Ladung und 10 Kristalle. Start mit 5 Ladungen, pro Welle 2 dazu.
   - Absenken einer selbst gebauten Stufe erstattet Ladung und Kristalle. Natürliche Plateaus (von der Karte erzeugt, immer Stufe 1) abzusenken kostet 1 Ladung und bringt nichts zurück.
-  - Steht ein Turm auf dem Feld, kann es weder erhöht noch abgesenkt werden.
+  - Steht ein Turm auf dem Feld, kann es trotzdem erhöht werden (Wunsch von Krigu 2026-12-10): `raiseCost()` = 10 × Zielstufe, also 10 / 20 / 30 Kristalle plus 1 Ladung. Der Knopf steht in der Turmansicht links neben Ausbauen/Verkaufen, der Turm fährt mit dem Plateau hoch. Absenken geht nur ohne Turm. Beim späteren Absenken gibt es nur die normalen 10 Kristalle zurück.
   - Türme auf Plateaus: Stufe 1 +30 % Reichweite, jede weitere Stufe +15 % (Stufe 2 +45 %, Stufe 3 +60 %). Die Karte „Höhenvorteil“ gibt zusätzlich +15 % Reichweite und Schaden auf jedem Plateau.
 - Sichtlinie: Ein Plateau, das höher ist als der Standplatz eines Turms, verdeckt alles dahinter. Das gilt nur für Bodenziele, Flieger sind immer sichtbar. Gleich hohe oder tiefere Felder verdecken nichts.
 - Reichweitenanzeige (Kreis am Boden): blaue Fläche und blauer Rand = trifft; rote Fläche = Bodenziele verdeckt. Der Rand ist dort rot gestrichelt, wenn der Turm Flieger treffen kann, und offen bei der Kanone (trifft dort nichts).
@@ -101,7 +101,9 @@ python3 -m http.server 8000
 - Weitere Länder (Wald, Eis, Feuer) mit je 10 Leveln, eventuell mit eigenen Gegnern und Türmen; danach Länderauswahl im Hauptmenü. Später.
 - Bestwerte und Statistiken: eventuell später.
 - Die Knöpfe für Fähigkeit und Welle gefallen Krigu optisch nicht. Später überarbeiten.
-- Grafik: Krigu ist unsicher, ob Grafikstufen nötig sind; «Hoch» wirkt durch Leuchten (Bloom) und Miniatur-Unschärfe (Tilt-Shift) dunstiger als «Niedrig». Vorerst bleibt es so.
+- Grafik: Krigu ist unsicher, ob Grafikstufen nötig sind; «Hoch» wirkt durch Leuchten (Bloom) und Miniatur-Unschärfe (Tilt-Shift) dunstiger als «Niedrig». 2026-12-10: Auf «Hoch» sind ihm die Wegpunkte und das Portal zu hell, «Niedrig» gefällt ihm besser. Was geändert wird, ist noch offen (gefragt).
+- Rückmeldung 2026-12-10 zu den Leveln: Runden zu schnell und oft zu einfach, ein Level ist vorbei, bevor man Türme ausbauen kann. Der Weg soll nicht gerade nach unten gehen, sondern sich durch die Karte schlängeln. Umsetzung noch offen (gefragt: mehr Wellen und/oder stärkere Gegner; feste kurvige Karten pro Level oder jedes Mal zufällig).
+- Landkarten-Bild: Krigu macht es mit Gemini, weil die gezeichnete Karte nicht zum Spiel passt.
 - Graben unter Sandniveau ist ausdrücklich nicht gewünscht.
 - Weitere Änderungen an den Spielregeln folgen.
 
