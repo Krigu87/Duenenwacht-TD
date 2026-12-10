@@ -1,6 +1,6 @@
 # Dünenwacht
 
-Ein 3D-Tower-Defense als App fürs Handy: Verteidige eine Wüstenfestung gegen Wellen von UFOs. Forme das Gelände mit Plateaus, baue Türme und wähle nach jeder Welle eine Verbesserung. 10 Level mit Sternen, ein Endgegner und ein freies Spiel. Ein Prototyp, gebaut mit Three.js.
+Ein 3D-Tower-Defense als App fürs Handy: Verteidige eine Wüstenfestung gegen Wellen von UFOs. Forme das Gelände mit Plateaus, baue Türme und wähle nach jeder Welle eine Verbesserung. 10 Level mit Sternen und ein Endgegner. Ein Prototyp, gebaut mit Three.js.
 
 **Online spielen:** https://krigu87.github.io/Duenenwacht-TD/ (gedacht fürs Handy, läuft aber auch am PC)
 
@@ -28,11 +28,10 @@ Dann `http://localhost:8000` aufrufen. Ein Doppelklick auf `index.html` funktion
 
 ## Spielregeln in Kürze
 
-- **Hauptmenü:** «Fortsetzen» (nur wenn ein Spiel gespeichert ist), «Spielen» (Landkarte mit den Leveln), «Freies Spiel» und das Zahnrad für die Einstellungen.
-- **Level:** Die Wüste hat 10 Level an einem Weg. Jedes Level hat eine feste Karte mit einem eigenen, kurvigen Weg (S-Form, Zickzack, Mäander, zwei Täler, Schlucht …) und eine feste Zahl Wellen (12 bis 25). Die Gegner werden mit jeder Welle zäher. Level 5 endet mit einem Mutterschiff, Level 10 mit dem Endgegner «Schlachtschiff».
+- **Hauptmenü:** «Fortsetzen» (nur wenn ein Spiel gespeichert ist), «Spielen» (Landkarte mit den Leveln) und das Zahnrad für die Einstellungen.
+- **Level:** Die Wüste hat 10 Level an einem Weg. Jedes Level hat eine feste Karte mit verstreuten Felsen, Kristalladern und Plateaus und eine feste Zahl Wellen (12 bis 25). Die Ufos nehmen immer den kürzesten Weg; den Umweg baust du selbst mit Plateaus. Die Gegner werden mit jeder Welle zäher. Level 5 endet mit einem Mutterschiff, Level 10 mit dem Endgegner «Schlachtschiff».
 - **Schwierigkeit:** Leicht: Gegner haben 72 % der Lebenspunkte, 80 Kristalle mehr zum Start. Normal: Grundwerte. Schwer: 130 % Lebenspunkte, 40 Kristalle weniger.
-- **Sterne:** Ein geschafftes Level bringt auf Leicht 1 Stern, auf Normal 2, auf Schwer 3. Level 6 braucht insgesamt 7 Sterne, Level 10 braucht 15. Wer alles auf Normal schafft, hat immer genug.
-- **Freies Spiel:** der ursprüngliche Modus. Jedes Mal eine neue Zufallskarte, nur die vier Grundtürme und die ursprünglichen Gegner, 20 Wellen, danach auf Wunsch endlos.
+- **Sterne:** Ein geschafftes Level bringt auf Leicht 1 Stern, auf Normal 2, auf Schwer 3. Vor den Boss-Leveln braucht es genug Sterne: Level 5 braucht 7, Level 10 braucht 17 (alles davor auf Normal, höchstens eines auf Leicht). Die Hürde steht von Anfang an auf der Karte.
 - **Speichern:** Vor jeder Welle und beim Verlassen in der Bauphase wird automatisch gespeichert (ein Speicherplatz). Wer während einer Welle ins Hauptmenü geht, verliert die laufende Welle.
 - **Tutorial:** Beim allerersten Spiel führt ein kurzes Tutorial auf einer festen Übungskarte durch alle Grundregeln, danach startet das gewählte Level. Es lässt sich überspringen und über das Zahnrad im Hauptmenü wiederholen.
 - **Einstellungen:** Zahnrad im Hauptmenü oder «Einstellungen» in der Pause. Musik und Geräusche getrennt mit Lautstärke, Vibration (nur auf Android, iPhone-Web-Apps können nicht vibrieren). Grafikstufen gibt es keine: Das Spiel läuft immer in voller Schärfe und schaltet nur bei starkem Ruckeln still eine Stufe herunter.

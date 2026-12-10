@@ -56,7 +56,7 @@ const ENEMIES = {
   raser: { name: 'Raser', model: 'enemy-ufo-b', scale: 0.42, hp: 30, speed: 2.2, reward: 3, dmg: 1, tex: 'gelb' },
   koloss: { name: 'Koloss', model: 'enemy-ufo-c', scale: 0.84, hp: 340, speed: 0.48, reward: 16, dmg: 3, armor: 12, tex: 'stahl' },
   schatten: { name: 'Schatten', model: 'enemy-ufo-a', scale: 0.52, hp: 80, speed: 1.0, reward: 8, dmg: 1, stealth: true, tex: 'violett' },
-  endboss: { name: 'Schlachtschiff', model: 'enemy-ufo-a-weapon', scale: 1.45, hp: 2600, speed: 0.3, reward: 250, dmg: 99, armor: 8, boss: true, final: true, spawns: { t: 'raser', c: 3, every: 7 }, tex: 'boss' },
+  endboss: { name: 'Schlachtschiff', model: 'enemy-ufo-a-weapon', scale: 1.45, hp: 1800, speed: 0.3, reward: 250, dmg: 99, armor: 8, boss: true, final: true, spawns: { t: 'raser', c: 3, every: 7, max: 6 }, tex: 'boss' },
 };
 const CMDRS = {
   vega: { name: 'Kommandantin Vega', em: 'V', col: '#ffc552', ab: 'Orbitalschlag', cd: 40, desc: 'Fähigkeit: Orbitalschlag auf ein Feld deiner Wahl, großer Flächenschaden.', passive: 'Passiv: Speerwerfer +20 % Schaden.' },
@@ -88,32 +88,34 @@ const CARDS = [
 
 // ---------------------------------------------------------------- Level (Land 1: Wüste)
 // Jedes Level hat eine feste Karte (S Portal, B Festung, r Felsen, c Kristallader, 1/2 Plateau-Stufe, . Sand),
-// eine feste Zahl Wellen und erlaubte Gegner. off macht die Gegner zäher (Welle n zählt wie Welle n + off).
+// eine feste Zahl Wellen und erlaubte Gegner. Karten (Krigu 2026-12-10): Felsen verstreut, keine Reihen, rund 10 Felsen, 2 Kristalladern,
+// 4–5 Plateau-Stellen (einzeln oder zu zweit, Stufe 1–2, auch am Rand). Den Weg legen die Spieler mit Plateaus selbst.
 const LEVELS = [
-  { name: 'Erster Kontakt', waves: 12, d: [1, 9], cr: 250, pool: ['spaeher', 'schwarm'], seed: 101, text: 'Die ersten Späher erkunden die Wüste. Bau deine ersten Türme.',
-    map: ['....S....', '.........', '.........', '.1.......', 'rrr1rr...', '......1..', '.........', '.c.......', '...rr1rrr', '..1......', '.........', '.......c.', '.........', '.........', '....B....'] },
-  { name: 'Felsengasse', waves: 13, d: [1.5, 10], cr: 260, pool: ['spaeher', 'schwarm', 'panzer'], intro: 'panzer', seed: 202, text: 'Neu: <b>Panzer</b>. Sie halten viel aus und kosten 2 Leben.',
-    map: ['..S......', '.........', 'rrrrr1...', '.........', '.........', '...1rrrrr', '.c.......', '.........', 'rrrr1r...', '.........', '......c..', '..1rrrrrr', '.........', '.........', '....B....'] },
-  { name: 'Hochebene', waves: 15, d: [2, 11], cr: 280, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger'], intro: 'jaeger', seed: 303, text: 'Neu: <b>Jäger</b>. Sie fliegen direkt zur Festung. Kanonen treffen sie nicht.',
-    map: ['......S..', '.........', '.........', '..12211rr', '.........', '.........', '.c...1...', 'rr1122...', '......1..', '.........', '..2......', '...1221rr', '.........', '.......c.', '....B....'] },
-  { name: 'Sandsturm', waves: 16, d: [2, 12], cr: 300, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser'], intro: 'raser', seed: 404, text: 'Neu: <b>Raser</b>, sehr schnell. Neuer Turm: <b>Frostturm</b>, er bremst alle Ufos in seiner Nähe.',
-    map: ['.S.......', '.........', 'rrrr1rr..', '.........', '......c..', '..1rrrrrr', '.........', '.c.......', 'rrr1rr1..', '.........', '.........', '..rr1rrrr', '.........', '......c..', '..B......'] },
-  { name: 'Das Mutterschiff', waves: 18, d: [2, 13], cr: 320, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser'], boss: 'mutter', seed: 505, text: 'In der letzten Welle kommt ein <b>Mutterschiff</b>. Es hält enorm viel aus und kostet 6 Leben.',
-    map: ['.S.r.....', '...r.....', '...1..r..', '...r..1..', '...r..r..', '.c.2..r..', '...r..2.c', '...r..r..', '...1..r..', '...r..1..', '...r..r..', '......r..', '..c...r..', '......r..', '......rB.'] },
-  { name: 'Stahlfeld', waves: 19, d: [2.5, 14], cr: 340, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss'], intro: 'koloss', seed: 606, text: 'Neu: <b>Koloss</b> mit dicker Panzerung. Neuer Turm: <b>Säurewerfer</b>, er ätzt die Panzerung weg.',
-    map: ['.......S.', '.........', '..1rrrrrr', '.........', '.c.......', 'rrr.rr1rr', '....1....', '.........', 'rr1rrr.rr', '.........', '......2..', '..rrrr1rr', '.......c.', '.........', '..B......'] },
-  { name: 'Zwei Täler', waves: 21, d: [2.5, 15], cr: 360, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss', 'mutter'], seed: 707, text: 'Zwei Täler führen zur Festung, die Ufos nehmen den kürzeren Weg. Versperrst du ein Tal, kommen alle durch das andere. Alle 5 Wellen ein Mutterschiff.',
-    map: ['....S....', '.........', '....r....', '.c..r.rrr', '.1r2r....', '....r....', '....r1rr.', 'rr2.r....', '....r..c.', '....r.rr2', '.1r2r....', '....r..1.', 'r2r.r1rr.', '.........', '....B....'] },
-  { name: 'Schattenschlucht', waves: 22, d: [2.5, 16], cr: 420, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss', 'schatten', 'mutter'], intro: 'schatten', seed: 808, text: 'Neu: <b>Schatten</b>, getarnt. Türme sehen sie nur in der Nähe eines Radarturms. Neuer Turm: <b>Radarturm</b>.',
-    map: ['......S..', '.........', '2r2.22r22', '.........', '.1.......', '22r2r2.22', '.c.......', '.........', '22.2r2r22', '.........', '...1...c.', '2r222.2r2', '.........', '.........', '...B.....'] },
-  { name: 'Glutkessel', waves: 24, d: [3, 17], cr: 450, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss', 'schatten', 'mutter'], seed: 909, text: 'Die letzte Prüfung vor dem Endgegner.',
-    map: ['...S.....', '.........', 'r12.r....', '..r2.1r..', '.........', '..2r1....', 'c..r.2r2.', '..1....r2', '.........', 'r2..1rr..', '..2r..2..', '.........', '.1....r..', '...c.....', '....B....'] },
-  { name: 'Letzte Bastion', waves: 25, d: [3, 18], cr: 480, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss', 'schatten', 'mutter'], boss: 'endboss', seed: 1010, text: 'Das <b>Schlachtschiff</b> greift an. Erreicht es die Festung, ist alles verloren. Unterwegs setzt es Raser ab.',
-    map: ['....S....', '.........', 'rrr1r1rr.', '.........', '.c....1..', '.rrr2rrrr', '.........', '.......c.', 'rrrr1rr2.', '.........', '..1......', '.rr2rrrrr', '.........', '.c.....1.', '....B....'] },
+  { name: 'Erster Kontakt', waves: 12, d: [1, 9], cr: 300, pool: ['spaeher', 'schwarm'], seed: 101, text: 'Die ersten Späher erkunden die Wüste. Bau deine ersten Türme.',
+    map: ['....S....', '.........', '.r.....r.', '....r....', '2........', '2.....1..', '.c..r....', '.........', '..r..11..', '.......r.', 'r.1......', '....r..c.', '.r.......', '......r..', '....B....'] },
+  { name: 'Felsengasse', waves: 13, d: [1.5, 10], cr: 310, pool: ['spaeher', 'schwarm', 'panzer'], intro: 'panzer', seed: 202, text: 'Neu: <b>Panzer</b>. Sie halten viel aus und kosten 2 Leben.',
+    map: ['..S......', '.........', '....r..1.', '.r.......', '......r..', '..11.....', 'r....r..2', '...c....2', '.r....r..', '....1....', '.......r.', '..r......', '2...r.c..', '1........', '......B..'] },
+  { name: 'Hochebene', waves: 15, d: [2, 10.5], cr: 330, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger'], intro: 'jaeger', seed: 303, text: 'Neu: <b>Jäger</b>. Sie fliegen direkt zur Festung. Kanonen treffen sie nicht.',
+    map: ['......S..', '.........', '.r.......', '...22..r.', '.....r...', 'r....1...', '..c....r.', '....r....', '.22......', '......2r.', '.........', '...r....1', '.r....c.1', '.....r...', '....B....'] },
+  { name: 'Sandsturm', waves: 16, d: [2, 13], cr: 350, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser'], intro: 'raser', seed: 404, text: 'Neu: <b>Raser</b>, sehr schnell. Neuer Turm: <b>Frostturm</b>, er bremst alle Ufos in seiner Nähe.',
+    map: ['.S.......', '.........', '...r...r.', '..1......', 'r....r...', '...c..22.', '.1.......', '.1..r..r.', '.........', 'r..r..1..', '......1..', '.2......r', '...r.c...', '......r..', '..B......'] },
+  { name: 'Das Mutterschiff', waves: 18, d: [2.5, 14], cr: 370, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser'], boss: 'mutter', seed: 505, text: 'In der letzten Welle kommt ein <b>Mutterschiff</b>. Es hält enorm viel aus und kostet 6 Leben.',
+    map: ['.S.......', '.........', '....r....', 'r.1....r.', '...r.....', '.c....2..', '.....r2..', '..r......', '22.......', '....r..r.', '.1.......', '......c..', '..r.r...1', '.........', '.......B.'] },
+  { name: 'Stahlfeld', waves: 19, d: [2, 14], cr: 390, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss'], intro: 'koloss', seed: 606, text: 'Neu: <b>Koloss</b> mit dicker Panzerung. Neuer Turm: <b>Säurewerfer</b>, er ätzt die Panzerung weg.',
+    map: ['.......S.', '.........', '..r..r...', '.......1.', '.11..r...', 'r........', '....c..r.', '..r......', '......22.', '.r..r....', '........r', '..2..r...', '..2....c.', 'r....1...', '..B......'] },
+  { name: 'Zwei Täler', waves: 21, d: [2.5, 14], cr: 410, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss', 'mutter'], seed: 707, text: 'Plateaus in der Mitte teilen das Feld in zwei Täler, die Ufos nehmen das kürzere. Alle 5 Wellen ein Mutterschiff.',
+    map: ['....S....', '.........', '.r.......', '....2..r.', '....2....', 'r.......r', '..c..r...', '....1....', '.r..1..r.', '.........', '...r..c.1', '....2....', 'r...2..r.', '.........', '....B....'] },
+  { name: 'Schattenschlucht', waves: 22, d: [2.5, 16.5], cr: 470, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss', 'schatten', 'mutter'], intro: 'schatten', seed: 808, text: 'Neu: <b>Schatten</b>, getarnt. Türme sehen sie nur in der Nähe eines Radarturms. Neuer Turm: <b>Radarturm</b>.',
+    map: ['......S..', '.........', '2.....r.2', '2.......2', '..r......', '....r....', '1.c......', '1.....r..', '...r....1', '........1', '.r....r..', '2...c....', '2..r....r', '.....r...', '...B.....'] },
+  { name: 'Glutkessel', waves: 24, d: [3, 18], cr: 500, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss', 'schatten', 'mutter'], seed: 909, text: 'Die letzte Prüfung vor dem Endgegner.',
+    map: ['...S.....', '.........', '.r....r..', '........1', '..1...2..', 'r..r..2..', '.....r...', '.c.....r.', '.....r...', '.2.......', '.2.r..r.c', '......1..', '.........', '...r.....', '....B....'] },
+  { name: 'Letzte Bastion', waves: 25, d: [2.5, 15.5], cr: 530, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss', 'schatten', 'mutter'], boss: 'endboss', seed: 1010, text: 'Das <b>Schlachtschiff</b> greift an. Erreicht es die Festung, ist alles verloren. Unterwegs setzt es Raser ab.',
+    map: ['....S....', '.........', 'r..r...r.', '......1..', '.2.......', '.2..r..c.', '......r..', 'r........', '...1..r..', '.c.....2.', '....r..2.', '.r.......', '..22..r..', '.........', '....B....'] },
 ];
 // Sterne: Leicht 1, Normal 2, Schwer 3. Für manche Level braucht man genug Sterne (mit allem auf Normal reicht es immer).
 const STARS = { leicht: 1, normal: 2, schwer: 3 };
-const GATE = { 6: 7, 10: 15 };
+// Sterne-Hürden vor den Boss-Leveln (Krigu 2026-12-10): alle Level davor auf Normal, höchstens eines auf Leicht
+const GATE = { 5: 7, 10: 17 };
 const prog = () => { const p = store.get('prog', {}); return Array.from({ length: LEVELS.length }, (_, k) => p.wueste?.[k] || 0); };
 const starSum = () => prog().reduce((a, b) => a + b, 0);
 const lvOpen = (n) => n === 1 || (prog()[n - 2] > 0 && starSum() >= (GATE[n] || 0));
@@ -123,15 +125,15 @@ function setStars(n, st) { const p = store.get('prog', {}); const a = prog(); co
 // Wellen eines Levels: wenige feste Regeln, damit man sie leicht anpassen kann.
 // Die Stärke e steigt im Level gleichmässig von d[0] (erste Welle) bis d[1] (letzte Welle).
 // Stellschrauben für die Balance aller Level: Die Gegner werden mit jeder Welle um den Faktor g zäher (Start h0), cnt = Anzahl
-const BAL = { h0: 1.8, g: 1.13, cnt: 1.3, boss: 0.3 }; // boss: Bosse wachsen langsamer mit (Exponent)
-const lvHp = (L, n) => BAL.h0 * BAL.g ** (n - 1);
+const BAL = { h0: 1.8, g: 1.15, cnt: 1.3, boss: 0.3, r0: 0.5, rn: 4 }; // boss: Bosse wachsen langsamer mit (Exponent); r0/rn: Anlauf, die ersten Wellen sind schwächer (Welle 1 = r0, ab Welle rn + 1 voll)
+const lvHp = (L, n) => BAL.h0 * BAL.g ** (n - 1) * Math.min(1, BAL.r0 + (1 - BAL.r0) * (n - 1) / BAL.rn);
 const lvTough = () => (G.level ? lvHp(LV(), G.wave) : 1); // Fähigkeiten wachsen mit den Gegnern mit
 const lvE = (L, n) => L.d[0] + (L.d[1] - L.d[0]) * (n - 1) / Math.max(1, L.waves - 1);
 function levelWave(L, n) {
   const e = lvE(L, n), has = (t) => L.pool.includes(t), last = n === L.waves, g = [], R = (v) => Math.max(1, Math.round(v * BAL.cnt));
   if (L.intro && n === 2) { // Vorstellung des neuen Gegners
     const c = { panzer: 3, jaeger: 4, raser: 8, koloss: 1, schatten: 4 }[L.intro];
-    return [{ t: 'spaeher', c: R(8 + e * 0.6), gap: 0.8 }, { t: L.intro, c, gap: L.intro === 'raser' ? 0.45 : 1.6, at: 4 }];
+    return [{ t: 'spaeher', c: R(6 + e * 0.6), gap: 0.8 }, { t: L.intro, c, gap: L.intro === 'raser' ? 0.45 : 1.6, at: 4 }];
   }
   g.push({ t: 'spaeher', c: R(6 + e), gap: Math.max(0.4, 1 - e * 0.03) });
   if (n >= 4 && n % 2 === 1) g.push({ t: 'spaeher', c: R(4 + e * 0.5), gap: 0.5, at: 14 }); // Nachschub
@@ -151,18 +153,7 @@ const effWave = (n = G.wave) => (G.level ? lvE(LV(), n) : n);
 function makeWave(n) {
   if (G.tut && n === 1) return [{ t: 'spaeher', c: 4, gap: 1.6 }]; // kurze Übungswelle
   if (G.level) return levelWave(LV(), n);
-  if (n === 1) return [{ t: 'spaeher', c: 8, gap: 1.1 }];
-  if (n === 2) return [{ t: 'spaeher', c: 10, gap: 0.9 }, { t: 'schwarm', c: 6, gap: 0.45, at: 6 }];
-  if (n === 3) return [{ t: 'schwarm', c: 16, gap: 0.4 }, { t: 'spaeher', c: 6, gap: 0.8, at: 4 }];
-  if (n === 4) return [{ t: 'spaeher', c: 9, gap: 0.8 }, { t: 'panzer', c: 3, gap: 2.2, at: 3 }];
-  if (n === 5) return [{ t: 'spaeher', c: 8, gap: 0.7 }, { t: 'mutter', c: 1, gap: 1, at: 5 }];
-  if (n === 6) return [{ t: 'jaeger', c: 6, gap: 1.2 }, { t: 'spaeher', c: 10, gap: 0.6, at: 2 }];
-  const g = [{ t: 'spaeher', c: Math.round(8 + n * 0.6), gap: Math.max(0.35, 0.8 - n * 0.02) }];
-  if (n % 2 === 1) g.push({ t: 'schwarm', c: 10 + n, gap: 0.3, at: 3 });
-  const pz = Math.floor((n - 2) / 2); if (pz > 0) g.push({ t: 'panzer', c: pz, gap: Math.max(0.9, 2.2 - n * 0.06), at: 5 });
-  if (n % 3 !== 1) g.push({ t: 'jaeger', c: 3 + Math.floor(n / 3), gap: 0.9, at: 7 });
-  if (n % 5 === 0) g.push({ t: 'mutter', c: 1 + Math.floor(n / 12), gap: 6, at: 9 });
-  return g;
+  return []; // ausserhalb von Level und Tutorial gibt es keine Wellen mehr (das freie Spiel ist weg)
 }
 const hpMul = (n) => 1 + 0.22 * (n - 1) + 0.017 * (n - 1) ** 2;
 const DIFF = { leicht: { name: 'Leicht', hp: 0.72, cr: 80 }, normal: { name: 'Normal', hp: 1, cr: 0 }, schwer: { name: 'Schwer', hp: 1.3, cr: -40 } };
@@ -555,7 +546,7 @@ function freshState(cmd, diff = 'normal') {
   return {
     state: 'build', cmd, diff, mods: m, crystals: 250 + DIFF[diff].cr, lives: 20, maxLives: 20, charges: 5, wave: 0, speed: G.speed || 1, paused: false,
     enemies: [], towers: [], shots: [], queue: [], waveT: 0, waveTotal: 0, kills: 0, sel: -1, arming: false,
-    tut: false, level: 0, maxWave: 20, abilityCd: 0, overload: 0, frost: 0, dist: null, place: null, maxLv: 0, road: new Map(), roadList: [], rim: [], decor: [], usedCards: new Set(), endless: false, anims: [], seed: 0,
+    tut: false, level: 0, maxWave: 20, abilityCd: 0, overload: 0, frost: 0, dist: null, place: null, maxLv: 0, road: new Map(), roadList: [], rim: [], decor: [], usedCards: new Set(), anims: [], seed: 0,
   };
 }
 
@@ -871,7 +862,7 @@ function spawnEnemy(type, from = null) {
     arm.add(abg, afg, out, ico); bar.add(arm);
   }
   const e = {
-    type, d, hp: d.hp * mul * DIFF[G.diff].hp * (G.endless ? 1.1 : 1) * (G.level ? lvHp(LV(), G.wave) ** (d.boss ? BAL.boss : 1) : 1), maxHp: d.hp * mul, armor: d.armor || 0, air: !!d.air, grp, m, mat, bar, fg, bw, arm, afg,
+    type, d, hp: d.hp * mul * DIFF[G.diff].hp * (G.level ? lvHp(LV(), G.wave) ** (d.boss ? BAL.boss : 1) : 1), maxHp: d.hp * mul, armor: d.armor || 0, air: !!d.air, grp, m, mat, bar, fg, bw, arm, afg,
     pos: new THREE.Vector3(wx(SPAWN), d.air ? 2.1 : GY + 0.32, wz(SPAWN)), vel: new THREE.Vector3(), i: SPAWN, to: -1, dir: [0, 1],
     alive: true, flash: 0, slowT: 0, slowF: 1, spawnT: 0.45, phase: rnd(0, 6), prog: 999, stealth: !!d.stealth, revealT: 0, corr: 0,
   };
@@ -910,9 +901,9 @@ function updateEnemy(e, dt) {
   const sp = e.d.speed * (e.slowT > 0 ? e.slowF : 1) * (G.frost > 0 ? 0.35 : 1);
   if (e.slowT > 0) e.slowT -= dt;
   if (e.revealT > 0) e.revealT -= dt;
-  if (e.d.spawns && G.state === 'wave' && e.spawnT <= 0) { // Schlachtschiff setzt unterwegs Raser ab
+  if (e.d.spawns && G.state === 'wave' && e.spawnT <= 0 && (e.spN || 0) < (e.d.spawns.max ?? 1e9)) { // Schlachtschiff setzt unterwegs Raser ab, höchstens max Mal (sonst bringen lange Umwege nur mehr Raser)
     e.spT = (e.spT ?? e.d.spawns.every * 0.6) - dt;
-    if (e.spT <= 0) { e.spT = e.d.spawns.every; for (let k = 0; k < e.d.spawns.c; k++) spawnEnemy(e.d.spawns.t, e); ring(e.pos, 0.2, 1.2, 0.5, '#ffcf4a'); }
+    if (e.spT <= 0) { e.spT = e.d.spawns.every; e.spN = (e.spN || 0) + 1; for (let k = 0; k < e.d.spawns.c; k++) spawnEnemy(e.d.spawns.t, e); ring(e.pos, 0.2, 1.2, 0.5, '#ffcf4a'); }
   }
   _v2.copy(e.pos);
   if (e.air) {
@@ -1050,7 +1041,7 @@ function waveDone() {
   if (G.mods.interest > 0) { const z = Math.min(60, Math.floor(G.crystals * G.mods.interest)); if (z > 0) { addCr(z, false); toast(`Zinsen: +${z} Kristalle`); } }
   G.charges += 2; sfx('coin');
   updateHud();
-  if (G.wave >= G.maxWave && !G.endless && !G.tut) { victory(); return; }
+  if (G.wave >= G.maxWave && !G.tut) { victory(); return; }
   G.cardsDue = true; setTimeout(showCards, 650);
 }
 
@@ -1347,7 +1338,7 @@ function bumpChip(id, bad = false) { const el = $(id); const c = bad ? 'bad' : '
 let lastCr = -1;
 function updateHud() {
   chip('#cCr').textContent = G.crystals; chip('#cHp').textContent = G.lives; chip('#cTf').textContent = G.charges;
-  chip('#cWv').textContent = `${G.wave}/${G.endless ? '∞' : G.maxWave}`;
+  chip('#cWv').textContent = `${G.wave}/${G.maxWave}`;
   const wb = $('#waveBtn');
   if (G.state === 'wave') {
     const left = G.queue.length + G.enemies.filter((e) => e.alive).length;
@@ -1372,8 +1363,7 @@ const TIPS = {
   cCr: '<b>Kristalle</b>: dein Geld für Türme, Ausbauten und Plateaus. Es gibt sie für Abschüsse, nach jeder Welle und von Sammlern.',
   cHp: () => `<b>Leben der Festung</b>. Jedes Ufo, das die Festung erreicht, kostet Leben: meist 1, Panzer 2${G.level >= 6 ? ', Koloss 3' : ''}, Mutterschiff 6${G.level >= 10 ? '. Das Schlachtschiff kostet alle' : ''}. Bei 0 ist der Einsatz verloren.`,
   cTf: '<b>Terraform-Ladungen</b>: Jede Plateau-Stufe kostet 1 Ladung und 10 Kristalle. Nach jeder Welle gibt es 2 neue.',
-  cWv: () => G.level ? `<b>Welle</b>: links die aktuelle Welle, rechts wie viele es in diesem Level gibt. Halte alle ${G.maxWave} durch, dann ist das Level geschafft.`
-    : '<b>Welle</b>: links die aktuelle Welle, rechts wie viele es gibt. Halte alle 20 durch, danach geht es auf Wunsch endlos weiter.',
+  cWv: () => `<b>Welle</b>: links die aktuelle Welle, rechts wie viele es in diesem Level gibt. Halte alle ${G.maxWave} durch, dann ist das Level geschafft.`,
 };
 let tipT = 0;
 function showTip(el, html) {
@@ -1405,9 +1395,9 @@ const SVG_STAR = '<svg class="i" viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.
 const starsHtml = (n, of = 3) => `<span class="stars">${Array.from({ length: of }, (_, k) => SVG_STAR.replace('class="i"', `class="i${k < n ? ' f' : ''}"`)).join('')}</span>`;
 const SVG_LOCK = '<svg class="i" viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3h1.5A1.5 1.5 0 0 1 20 11.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 20.5v-9A1.5 1.5 0 0 1 5.5 10zm2.5 0h5V7a2.5 2.5 0 0 0-5 0z"/></svg>';
 const SVG_BACK = '<svg class="i" viewBox="0 0 24 24"><path d="M15.5 3.5 7 12l8.5 8.5 1.8-1.8L10.6 12l6.7-6.7z"/></svg>';
-const saveLabel = (sv) => (sv.level ? `Level ${sv.level} · ${LEVELS[sv.level - 1].name} · Welle ${sv.wave + 1}` : `Freies Spiel · Welle ${sv.wave + 1}`);
+const saveLabel = (sv) => `Level ${sv.level} · ${LEVELS[sv.level - 1].name} · Welle ${sv.wave + 1}`;
 
-// Hauptmenü: Startbild, Musik, Fortsetzen (wenn gespeichert), Spielen (Landkarte), Freies Spiel, Einstellungen
+// Hauptmenü: Startbild, Musik, Fortsetzen (wenn gespeichert), Spielen (Landkarte), Einstellungen
 function mainMenu() {
   clearWorld(); tutHide();
   G.state = 'menu'; G.paused = false; musMood('menu');
@@ -1417,12 +1407,10 @@ function mainMenu() {
   <div class="mmb">
     ${sv ? `<button class="big" id="mCont">Fortsetzen<small>${saveLabel(sv)}</small></button>` : ''}
     <button class="${sv ? 'ghost' : 'big'}" id="mPlay">Spielen</button>
-    <button class="ghost" id="mFree">Freies Spiel</button>
   </div>
   <p class="mmf">© 2026 Krigu87 · 3D-Modelle: Kenney.nl (CC0) · gebaut mit Three.js</p></div>`);
   if (sv) $('#mCont').addEventListener('click', () => { initAudio(); sfx('horn'); loadGame(sv); });
   $('#mPlay').addEventListener('click', () => { initAudio(); sfx('ui'); mapScreen(); });
-  $('#mFree').addEventListener('click', () => { initAudio(); sfx('ui'); levelDialog(0); });
   $('#gear').addEventListener('click', () => { initAudio(); sfx('ui'); settingsMenu('start'); });
 }
 
@@ -1436,18 +1424,18 @@ function mapScreen(open = 0) {
   const st = prog(), sum = starSum();
   const stations = LEVELS.map((L, k) => {
     const n = k + 1, ok = lvOpen(n), done = st[k] > 0, cls = done ? 'done' : ok ? 'next' : 'lock';
-    const below = done ? starsHtml(st[k]) : !ok && lvReach(n) && GATE[n] ? `<span class="need">${SVG_STAR}${GATE[n]}</span>` : '';
+    const below = done ? starsHtml(st[k]) : !ok && GATE[n] ? `<span class="need">${SVG_STAR}${GATE[n]}</span>` : ''; // Hürde von Anfang an sichtbar
     return `<button class="stn ${cls}${L.boss ? ' boss' : ''}" data-l="${n}" style="left:${MAP_PTS[k][0]}%;top:${MAP_PTS[k][1]}%" aria-label="Level ${n}">${ok ? `<b>${n}</b>` : SVG_LOCK}${below}</button>`;
   }).join('');
   openScreen('map', `<div class="mtop"><button class="ib" id="mBack" data-back aria-label="Zurück">${SVG_BACK}</button><h2>Wüste</h2><span class="msum">${SVG_STAR}${sum}/${LEVELS.length * 3}</span></div>
   <div class="mbox"><div class="mimg"><img src="${MAP_IMG}" alt="" draggable="false">${stations}</div></div>
-  <p class="mhint">Tippe auf ein Level. Leicht bringt 1 Stern, Normal 2, Schwer 3.</p>`);
+  <p class="mhint">Leicht bringt 1 Stern, Normal 2, Schwer 3. Für die Boss-Level 5 und 10 brauchst du genug Sterne.</p>`);
   $('#mBack').addEventListener('click', () => { sfx('ui'); mainMenu(); });
   modal.querySelectorAll('.stn').forEach((b) => b.addEventListener('click', () => {
     const n = +b.dataset.l; initAudio();
     if (lvOpen(n)) { sfx('ui'); levelDialog(n); return; }
     sfx('deny');
-    toast(!lvReach(n) ? `Schaffe zuerst Level ${n - 1}` : `Für Level ${n} brauchst du ${GATE[n]} Sterne, du hast ${sum}. Spiele frühere Level auf Normal oder Schwer.`, 3.2);
+    toast(!lvReach(n) ? `Schaffe zuerst Level ${n - 1}${GATE[n] ? ` und sammle ${GATE[n]} Sterne` : ''}` : `Für Level ${n} brauchst du ${GATE[n]} Sterne, du hast ${sum}. Spiele frühere Level auf Normal oder Schwer.`, 3.2);
   }));
   modal.querySelector('.stn.next')?.scrollIntoView({ block: 'center' }); // im Querformat ist die Karte scrollbar
   if (open && lvOpen(open)) levelDialog(open);
@@ -1455,18 +1443,18 @@ function mapScreen(open = 0) {
 
 // Fenster vor dem Start: Schwierigkeit (= Sterne) und Kommandant wählen. n = 0 ist das freie Spiel.
 function levelDialog(n) {
-  const L = n ? LEVELS[n - 1] : null, st = n ? prog()[n - 1] : 0, sv = getSave(), best = store.get('best', 0);
+  const L = LEVELS[n - 1], st = prog()[n - 1], sv = getSave();
   let cmd = store.get('cmd', 'vega'); if (!CMDRS[cmd]) cmd = 'vega';
   let diff = store.get('diff', 'normal'); if (!DIFF[diff]) diff = 'normal';
-  const nt = n ? COMBAT.filter((k) => TOWERS[k].unlock === n) : [];
+  const nt = COMBAT.filter((k) => TOWERS[k].unlock === n);
   modal.querySelector('.dlg')?.remove();
   modal.insertAdjacentHTML('beforeend', `<div class="dlg"><div class="panel">
-  <h2>${n ? `Level ${n} · ${L.name}` : 'Freies Spiel'}</h2>
-  <p>${n ? L.text : 'Jedes Mal eine neue Zufallskarte mit den ursprünglichen Türmen und Gegnern. 20 Wellen, danach auf Wunsch endlos.'}</p>
+  <h2>Level ${n} · ${L.name}</h2>
+  <p>${L.text}</p>
   ${nt.length ? `<div class="newt">${nt.map((k) => `<img src="${THUMB[k]}" alt=""><span><b>Neuer Turm: ${TOWERS[k].name}</b>${TOWERS[k].desc}</span>`).join('')}</div>` : ''}
-  <p class="small lvinfo">${n ? `${L.waves} Wellen · ${st ? `Bisher ${starsHtml(st)}` : 'Noch nicht geschafft'}` : best ? `Bester Einsatz: Welle ${best}` : ''}</p>
+  <p class="small lvinfo">${L.waves} Wellen · ${st ? `Bisher ${starsHtml(st)}` : 'Noch nicht geschafft'}</p>
   <div class="lbl">Schwierigkeit</div>
-  <div class="seg dseg">${Object.entries(DIFF).map(([k, v]) => `<button data-d="${k}" class="${k === diff ? 'on' : ''}">${v.name}${n ? starsHtml(STARS[k], STARS[k]) : ''}</button>`).join('')}</div>
+  <div class="seg dseg">${Object.entries(DIFF).map(([k, v]) => `<button data-d="${k}" class="${k === diff ? 'on' : ''}">${v.name}${starsHtml(STARS[k], STARS[k])}</button>`).join('')}</div>
   <div class="lbl">Kommandant</div>
   <div class="cmds">${Object.entries(CMDRS).map(([k, c]) => `<button class="cmdb${k === cmd ? ' sel' : ''}" data-c="${k}"><span class="em" style="background:${c.col}">${c.em}</span>${c.name.split(' ').pop()}</button>`).join('')}</div>
   <p class="small cmdtxt" id="cmdTxt"></p>
@@ -1486,7 +1474,7 @@ function levelDialog(n) {
 }
 function startGame(n, cmd, diff) {
   newGame(cmd, diff, false, n); sfx('horn');
-  if (n) toast(`Level ${n} · ${LEVELS[n - 1].name}`, 2.6);
+  toast(`Level ${n} · ${LEVELS[n - 1].name}`, 2.6);
   saveGame();
 }
 
@@ -1495,17 +1483,17 @@ function saveGame() {
   if (G.tut || G.state !== 'build' || !G.cmd) return;
   store.set('save', {
     v: 2, level: G.level, seed: G.seed, cmd: G.cmd, diff: G.diff, wave: G.wave, crystals: G.crystals, lives: G.lives, maxLives: G.maxLives, charges: G.charges,
-    kills: G.kills, endless: G.endless, mods: G.mods, used: [...G.usedCards], cardsDue: !!G.cardsDue,
+    kills: G.kills, mods: G.mods, used: [...G.usedCards], cardsDue: !!G.cardsDue,
     cells: cells.map((c) => c.type + c.lv + c.paid).join(','), towers: G.towers.map((t) => [t.type, t.level, t.i, t.kills || 0, t.invested, t.fresh || 0]),
   });
 }
 const clearSave = () => store.set('save', null);
 // Spielstände von alten Karten (vor den kurvigen Wegen, v1) passen nicht mehr zum Level und werden verworfen
-const getSave = () => { const sv = store.get('save', null); return sv && (sv.v >= 2 || !sv.level) ? sv : null; };
+const getSave = () => { const sv = store.get('save', null); return sv && sv.v >= 2 && sv.level ? sv : null; }; // alte Stände und solche aus dem früheren freien Spiel zählen nicht
 function loadGame(sv) {
   try {
-    newGame(sv.cmd, sv.diff, false, sv.level, sv.seed);
-    Object.assign(G, { wave: sv.wave, crystals: sv.crystals, lives: sv.lives, maxLives: sv.maxLives, charges: sv.charges, kills: sv.kills, endless: sv.endless, mods: sv.mods, usedCards: new Set(sv.used), cardsDue: sv.cardsDue });
+    newGame(sv.cmd, sv.diff, false, sv.level);
+    Object.assign(G, { wave: sv.wave, crystals: sv.crystals, lives: sv.lives, maxLives: sv.maxLives, charges: sv.charges, kills: sv.kills, mods: sv.mods, usedCards: new Set(sv.used), cardsDue: sv.cardsDue });
     sv.cells.split(',').forEach((code, i) => { const c = cells[i]; c.type = code[0]; c.lv = +code[1]; c.paid = +code[2]; c.h = c.type === 'p' ? HL[c.lv] / GY : 1; });
     for (const [type, level, i, kills, invested, fresh] of sv.towers) addTower(type, i, { level, kills, invested, fresh });
     terrainChanged(false); updateHud();
@@ -1564,29 +1552,16 @@ function endStats() { return `<div class="statline"><div><b>${G.wave}</b><span>W
 function gameOver() {
   if (G.state === 'over') return;
   G.state = 'over'; clearSave(); closeSheet();
-  if (!G.level) store.set('best', Math.max(store.get('best', 0), G.wave - 1));
   shake(0.6); boom(new THREE.Vector3(wx(BASE), 1, wz(BASE)), 2.5, true); vib([120, 60, 240]);
   setTimeout(() => {
-    if (G.level) {
-      openModal(`<h2>Die Festung ist gefallen</h2><p>Level ${G.level} · ${LV().name}: ${G.wave - 1} von ${G.maxWave} Wellen gehalten.</p>${endStats()}<div class="row"><button class="big" id="again">Nochmal</button><button class="ghost" id="toMap" data-back>Zur Karte</button></div>`);
-      $('#again').addEventListener('click', () => { initAudio(); startGame(G.level, G.cmd, G.diff); });
-      $('#toMap').addEventListener('click', () => { sfx('ui'); mapScreen(); });
-    } else {
-      openModal(`<h2>Die Festung ist gefallen</h2><p>Du hast ${G.wave - 1} Wellen gehalten. Jedes freie Spiel erzeugt eine neue Karte.</p>${endStats()}<div class="row"><button class="big" id="again" data-back>Zum Hauptmenü</button></div>`);
-      $('#again').addEventListener('click', () => mainMenu());
-    }
+    openModal(`<h2>Die Festung ist gefallen</h2><p>Level ${G.level} · ${LV().name}: ${G.wave - 1} von ${G.maxWave} Wellen gehalten.</p>${endStats()}<div class="row"><button class="big" id="again">Nochmal</button><button class="ghost" id="toMap" data-back>Zur Karte</button></div>`);
+    $('#again').addEventListener('click', () => { initAudio(); startGame(G.level, G.cmd, G.diff); });
+    $('#toMap').addEventListener('click', () => { sfx('ui'); mapScreen(); });
   }, 1200);
 }
 function victory() {
   G.state = 'won'; clearSave(); sfx('win');
   for (let k = 0; k < 6; k++) setTimeout(() => sparks(new THREE.Vector3(wx(BASE) + rnd(-1, 1), 2.5, wz(BASE) + rnd(-1, 1)), 30, rnd(1, 4), rnd(1, 4), rnd(1, 4), 3, 0.2, 1.2), k * 250);
-  if (!G.level) {
-    store.set('best', Math.max(store.get('best', 0), 20));
-    openModal(`<h2>Sieg! Die Dünen sind sicher.</h2><p>Alle 20 Wellen abgewehrt. Willst du sehen, wie lange du im Endlosmodus durchhältst?</p>${endStats()}<div class="row"><button class="big" id="endless">Endlos weiterspielen</button><button class="ghost" id="again">Zum Hauptmenü</button></div>`);
-    $('#endless').addEventListener('click', () => { G.endless = true; closeModal(); G.state = 'build'; showCards(); updateHud(); });
-    $('#again').addEventListener('click', () => mainMenu());
-    return;
-  }
   const n = G.level, st = STARS[G.diff], better = setStars(n, st), next = n < LEVELS.length ? n + 1 : 0, go = next && lvOpen(next);
   const nt = next ? COMBAT.filter((k) => TOWERS[k].unlock === next) : [];
   const info = !next ? 'Du hast die Wüste befreit! Weitere Länder folgen.'
@@ -1664,7 +1639,7 @@ const TUT_AB = {
 // Reichweite eines Turms zeigen, ohne das Baumenü zu öffnen (damit man im Tutorial das Spielfeld sieht)
 function tutRange(i) { closeSheet(); const t = cells[i].tower; if (!t) return; placeMarker(selMarker, i); const st = tStats(t); showRange(i, st.range, st.air); }
 const TUT = { on: false, k: 0, cmd: 'vega', diff: 'normal', after: null, v: {}, key: '', mk: [], hl: [], mat: null };
-// after: { level: n } startet danach das Level n (0 = freies Spiel), null führt zurück ins Hauptmenü
+// after: { level: n } startet danach das Level n, null führt zurück ins Hauptmenü
 function tutStart(cmd, diff, after = null) {
   newGame(cmd, diff, true);
   Object.assign(TUT, { on: true, cmd, diff, after }); $('#toast').classList.remove('show'); toastT = 0;
@@ -1751,15 +1726,14 @@ function levelMap(L) {
     if (c.type === 'p') { c.lv = +ch; c.h = HL[c.lv] / GY; }
   }));
 }
-function newGame(cmd, diff, tut = false, level = 0, seed = null) {
+function newGame(cmd, diff, tut = false, level = 0) {
   clearWorld();
   Object.assign(G, freshState(cmd, diff)); G.tut = tut; G.level = level; G.maxWave = level ? LEVELS[level - 1].waves : tut ? 1 : 20;
-  if (level) { const L = LEVELS[level - 1]; levelMap(L); G.seed = L.seed; G.crystals = L.cr + DIFF[diff].cr; }
-  else { setSpawnBase(CXI, CXI); if (tut) tutMap(); else { G.seed = seed ?? (Math.random() * 1e9) | 0; genMap(G.seed); } }
+  if (level) { const L = LEVELS[level - 1]; levelMap(L); G.seed = L.seed; G.crystals = L.cr + DIFF[diff].cr; G.charges = 8; } // offene Karten: genug Ladungen, um vor Welle 1 einen Umweg zu bauen
+  else { setSpawnBase(CXI, CXI); tutMap(); } // ohne Level nur noch das Tutorial
   G.dist = bfs(); computeRoad(); rebuildTerrain(); rebuildPicks(); updateMaxLv(); terrainVer++; buildLandmarks();
   const c = CMDRS[cmd]; $('#ability .em').textContent = c.em; $('#ability .em').style.background = c.col; $('#ability small').textContent = c.ab;
   closeModal(); updateHud(); fitCamera();
-  if (!tut && !level) toast('Tippe auf ein Feld, um zu bauen', 2.6);
   musMood('build');
 }
 function fitCamera() {
