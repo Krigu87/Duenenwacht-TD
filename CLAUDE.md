@@ -30,7 +30,7 @@ python3 -m http.server 8000
 # dann http://localhost:8000 öffnen
 ```
 
-- `?noauto` an der URL schaltet die automatische Grafikreduktion aus (praktisch für Tests).
+- `?noauto` an der URL schaltet die automatische Auflösungsreduktion aus (praktisch für Tests).
 - `window.__dw` ist ein Debug-Zugang in der Browser-Konsole (G = Spielzustand, startWave, spawnEnemy, openSheet, update, useAbility, startPlace, movePlace, confirmPlace, losClear, sellValue, findTarget, LEVELS, levelWave, startGame, mainMenu, mapScreen, saveGame, loadGame, prog, setStars, …).
 - Balance-Test: Ein Bot-Skript (Playwright) ruft `__dw.update()` direkt in einer Schleife auf (mit `G.paused = true`, damit `frame()` nicht mitsimuliert), baut mit `startPlace`/`confirmPlace`, erhöht Plateaus über den Knopf im Baumenü und wählt Karten per Klick.
 
@@ -38,10 +38,10 @@ python3 -m http.server 8000
 
 - `index.html`: HUD, Bauleiste `#sheet`, Menüs, Hauptmenü, Landkarte und Level-Fenster (CSS und HTML) und die Import-Map für Three.js.
 - `game.js`: die ganze Spiellogik, in Abschnitte gegliedert:
-  - Daten: `TOWERS` (mit `short` für die Leiste, `tex` für umgefärbte Variante, `unlock` = ab welchem Level), `COMBAT`, `towerOk()`, `ENEMIES` (mit `tex`, `stealth`, `final`, `spawns`), `CMDRS` (Kommandanten), `CARDS` (Verbesserungskarten, `tw` = nur wenn dieser Turm verfügbar), `makeWave()`, `hpMul()`, `DIFF`
-  - Level: `LEVELS` (10 Wüsten-Level: `name`, `waves`, `off` = Wellen-Versatz für die Gegnerstärke, `cr` = Startkristalle, `pool` = erlaubte Gegner, `intro` = neuer Gegner in Welle 2, `boss` in der letzten Welle, `seed`, `text`, `map` mit 15 Zeilen aus `S` Portal, `B` Festung, `r` Felsen, `c` Kristallader, `1`/`2` Plateau, `.` Sand), `levelWave(L, n)` (wenige feste Regeln), `effWave()` = Welle + `off`, `levelMap()`. Portal und Festung können je Level in einer anderen Spalte stehen: `SPAWN`/`BASE` sind `let`, gesetzt mit `setSpawnBase()`.
+  - Daten: `TOWERS` (mit `short` für die Leiste, `tex` für umgefärbte Variante, `unlock` = ab welchem Level), `COMBAT`, `towerOk()`, `ENEMIES` (mit `tex`, `stealth`, `final`, `spawns`), `CMDRS` (Kommandanten), `CARDS` (Verbesserungskarten, `tw` = nur wenn dieser Turm verfügbar), `makeWave()`, `hpMul()`, `DIFF`, `BAL` (Balance-Stellschrauben der Level)
+  - Level: `LEVELS` (10 Wüsten-Level: `name`, `waves`, `d` = Stärke `[erste Welle, letzte Welle]` für Anzahl und `hpMul`, `cr` = Startkristalle, `pool` = erlaubte Gegner, `intro` = neuer Gegner in Welle 2, `boss` in der letzten Welle, `seed`, `text`, `map` mit 15 Zeilen aus `S` Portal, `B` Festung, `r` Felsen, `c` Kristallader, `1`/`2` Plateau, `.` Sand), `levelWave(L, n)` (wenige feste Regeln), `lvE(L, n)` (Stärke steigt von `d[0]` bis `d[1]`), `effWave()` = `lvE` im Level, sonst die Wellennummer, `lvHp(L, n)` = `BAL.h0 · BAL.g^(n−1)` (zusätzlicher Lebenspunkte-Faktor pro Welle, Bosse nur hoch `BAL.boss`), `lvTough()` (Fähigkeiten der Kommandanten wachsen damit mit), `levelMap()`. Die Karten sind von Hand gebaut: Felswände und Plateau-Rücken mit Lücken auf wechselnden Seiten erzwingen den kurvigen Weg. Portal und Festung können je Level in einer anderen Spalte stehen: `SPAWN`/`BASE` sind `let`, gesetzt mit `setSpawnBase()`.
   - Sterne: `STARS` (Leicht 1, Normal 2, Schwer 3), `GATE = {6: 7, 10: 15}` (benötigte Sterne), `prog()`, `starSum()`, `lvOpen()`, `setStars()`; gespeichert in `dw_prog` als `{wueste: [10 Zahlen]}`.
-  - Renderer, Szene, Licht, Nachbearbeitung (Bloom, Tilt-Shift), Grafikstufen `QUAL`
+  - Renderer, Szene, Licht. Keine Nachbearbeitung mehr (Bloom und Tilt-Shift entfernt, Wunsch von Krigu). `GFX` = Auflösung und Schattengröße; Stufe 0 ist Standard, bei unter 28 FPS geht es still eine Stufe herunter (`dw_gfx`). Keine Grafik-Einstellung.
   - Partikel und Effekte: `PSystem`, `debris`, `ring`, `bolt`, `tracer`, `boom`, `dust`
   - Ton: WebAudio-Synthese in `sfx()`, keine Audiodateien
   - Laden: `MODELS`, `prep()` (fügt die Teile eines Modells zusammen und weist Materialien zu)
@@ -66,15 +66,16 @@ python3 -m http.server 8000
 ## Spielregeln (Stand jetzt)
 
 - Hauptmenü: Fortsetzen (nur mit Speicherstand), Spielen (Landkarte), Freies Spiel, Zahnrad. Landkarte: 10 Stationen an einem Weg, Level 5 (Mutterschiff) und 10 (Schlachtschiff) als Boss-Stationen. Vor dem Start ein Fenster mit Schwierigkeit (= Sterne) und Kommandant.
-- Level (Stand 2026-12-10, Krigu testet noch): Wellen 8, 9, 9, 10, 10, 11, 12, 13, 14, 15. Neue Gegner und Türme: Level 2 Panzer, Level 3 Jäger, Level 4 Raser + Frostturm, Level 5 Mutterschiff als Boss, Level 6 Koloss + Säurewerfer, Level 7 Mutterschiff alle 5 Wellen, Level 8 Schatten + Radarturm, Level 10 Schlachtschiff (Endgegner, setzt alle 7 s 3 Raser ab, erreicht es die Festung, ist alles verloren).
-- Balance-Prüfung mit Bot (2026-12-10, nach Anpassung von Level 8–10): Leicht alle 10 Level klar geschafft, Normal alle 10 geschafft (auch ohne Plateau-Umwege), Schwer Level 1–7 geschafft, 8–10 verloren. Stellschrauben: `off`, `cr` und `waves` pro Level, Anzahl in `levelWave()`.
+- Level (Stand 2026-12-10, Krigu testet noch): Wellen 12, 13, 15, 16, 18, 19, 21, 22, 24, 25. Wege (Länge in Feldern): 1 S-Form (26), 2 Zickzack (34), 3 Hochebene mit Plateau-Rücken (34), 4 Serpentine (39), 5 Mäander in Längsbahnen (40), 6 Zickzack mit Engstellen (31), 7 zwei gleich lange Täler (28, versperrt man eins, nehmen alle das andere), 8 Schlucht mit Wänden aus Stufe-2-Plateaus (29), 9 Kessel mit Hügelgruppen (33), 10 lange Serpentine (46). Neue Gegner und Türme: Level 2 Panzer, Level 3 Jäger, Level 4 Raser + Frostturm, Level 5 Mutterschiff als Boss, Level 6 Koloss + Säurewerfer, Level 7 Mutterschiff alle 5 Wellen, Level 8 Schatten + Radarturm, Level 10 Schlachtschiff (Endgegner, setzt alle 7 s 3 Raser ab, erreicht es die Festung, ist alles verloren).
+- Balance-Prüfung mit Bot (2026-12-10, neue Karten und Wellen, `BAL = {h0: 1.8, g: 1.13, cnt: 1.3, boss: 0.3}`): Leicht alle geschafft. Normal mit Plateau-Umwegen alle 10 geschafft (meist ohne Verluste), Normal ohne Umwege 7 von 10 (verloren in späten Wellen). Schwer mit Umwegen 7 von 10 (Level 6–8 früh verloren). Die Ergebnisse streuen von Lauf zu Lauf stark (Karten, Reihenfolge). Erkenntnis: Was ein Spieler schafft, hängt vor allem von der Wellennummer ab (die Wirtschaft wächst mit jeder Welle), deshalb wächst `lvHp` pro Welle und nicht mit dem Anteil am Level. Stellschrauben: `BAL`, `d`, `cr` und `waves` pro Level, Anzahl in `levelWave()`.
+- Spielstand: Version 2 seit den neuen Karten (`getSave()` verwirft alte Level-Spielstände, weil die Karten nicht mehr passen).
 - Freies Spiel = der ursprüngliche Modus: Zufallskarte, nur die vier Grundtürme und die alten Gegner, 20 Wellen, danach endlos.
 - Spielfeld 9 × 15 Felder, Portal oben, Festung unten. Im freien Spiel hat jede Karte 12 Felsen, 4 Kristalladern und 2 Gruppen natürlicher Plateaus (je 2–3 Felder, Stufe 1). In den Leveln sind die Karten fest. Felsen und Kristalladern lassen sich nicht verändern.
 - Bodengegner folgen dem kürzesten Weg zur Festung (die markierte Route). Der Weg darf nie ganz versperrt werden.
 - Umleiten geht nur mit Plateaus: Türme dürfen nicht auf ein Feld der aktuellen Route gebaut werden, neben die Route schon (auf Sand oder Plateaus). Ein Turm auf Sand blockiert sein Feld, ändert die aktuelle Route aber nie.
 - Plateaus: bis zu 3 Stufen (Oberkanten 0.9 / 1.4 / 1.9). Jede Stufe kostet 1 Terraform-Ladung und 10 Kristalle. Start mit 5 Ladungen, pro Welle 2 dazu.
   - Absenken einer selbst gebauten Stufe erstattet Ladung und Kristalle. Natürliche Plateaus (von der Karte erzeugt, immer Stufe 1) abzusenken kostet 1 Ladung und bringt nichts zurück.
-  - Steht ein Turm auf dem Feld, kann es trotzdem erhöht werden (Wunsch von Krigu 2026-12-10): `raiseCost()` = 10 × Zielstufe, also 10 / 20 / 30 Kristalle plus 1 Ladung. Der Knopf steht in der Turmansicht links neben Ausbauen/Verkaufen, der Turm fährt mit dem Plateau hoch. Absenken geht nur ohne Turm. Beim späteren Absenken gibt es nur die normalen 10 Kristalle zurück.
+  - Steht ein Turm auf dem Feld, kann es trotzdem erhöht werden (Wunsch von Krigu 2026-12-10): `raiseCost()` = 10 × Zielstufe, also 10 / 20 / 30 Kristalle plus 1 Ladung. In der Turmansicht stehen Erhöhen und Absenken in einer eigenen Plateau-Zeile (`.plr`) über Ausbauen/Verkaufen, der Turm fährt mit dem Plateau hoch und runter. Absenken geht auch mit Turm (Krigu 2026-12-10), mit den gleichen Regeln wie ohne: selbst gebaute Stufe gibt 10 Kristalle und die Ladung zurück, natürliche Plateaus kosten 1 Ladung.
   - Türme auf Plateaus: Stufe 1 +30 % Reichweite, jede weitere Stufe +15 % (Stufe 2 +45 %, Stufe 3 +60 %). Die Karte „Höhenvorteil“ gibt zusätzlich +15 % Reichweite und Schaden auf jedem Plateau.
 - Sichtlinie: Ein Plateau, das höher ist als der Standplatz eines Turms, verdeckt alles dahinter. Das gilt nur für Bodenziele, Flieger sind immer sichtbar. Gleich hohe oder tiefere Felder verdecken nichts.
 - Reichweitenanzeige (Kreis am Boden): blaue Fläche und blauer Rand = trifft; rote Fläche = Bodenziele verdeckt. Der Rand ist dort rot gestrichelt, wenn der Turm Flieger treffen kann, und offen bei der Kanone (trifft dort nichts).
@@ -84,11 +85,11 @@ python3 -m http.server 8000
 - Festung: 20 Leben. Gegner greifen nicht an, sondern kosten Leben, wenn sie die Festung erreichen (Mutterschiff 6, Koloss 3, Panzer 2, Schlachtschiff alle, alle anderen 1).
 - Sammler (75) nur auf Kristalladern, bringt nach jeder Welle Kristalle.
 - Gegner: Späher, Schwärmer, Panzer (mit Panzerung), Jäger (Flieger, fliegt direkt zur Festung), Mutterschiff (Boss alle 5 Wellen). Nur in Leveln: Raser (sehr schnell), Koloss (Panzerung 12), Schatten (getarnt, nur in Radar-Reichweite treffbar), Schlachtschiff (Endgegner).
-- Lebenspunkte der Gegner wachsen mit `hpMul(n) = 1 + 0.22·(n−1) + 0.017·(n−1)²`, dazu die Schwierigkeit Leicht, Normal oder Schwer.
+- Lebenspunkte der Gegner wachsen mit `hpMul(e) = 1 + 0.22·(e−1) + 0.017·(e−1)²`, in Leveln mal `lvHp`, dazu die Schwierigkeit: Leicht 72 % Lebenspunkte und +80 Startkristalle, Normal 100 %, Schwer 130 % und −40 Kristalle.
 - Level: feste Wellenzahl. Freies Spiel: 20 Wellen, danach Endlosmodus. Nach jeder Welle wählt man 1 von 3 Verbesserungskarten.
 - Kommandanten: Vega (Orbitalschlag), Brix (Überladung), Nox (Frostwelle), jeweils mit einem passiven Bonus.
 - Tutorial: Beim allerersten Start (Level oder freies Spiel) kommt ein Tutorial auf einer festen Übungskarte (20 kurze Schritte, rund 2 Minuten, inklusive Leben der Festung und der Fähigkeit des gewählten Kommandanten, die man in der Übungswelle ausprobiert). Während des Tutorials ist nur der gerade erklärte Schritt erlaubt. «Überspringen» oder «Los geht’s» startet danach das gewählte Level (`TUT.after`). Wiederholen über das Zahnrad im Hauptmenü, dann geht es danach zurück ins Hauptmenü.
-- Einstellungen: Zahnrad im Hauptmenü, «Einstellungen» im Pausenmenü. Die Grafik-Auswahl steht nur noch dort (Krigu: vorerst so lassen, «Niedrig» sieht für ihn fast besser aus als «Hoch»).
+- Einstellungen: Zahnrad im Hauptmenü, «Einstellungen» im Pausenmenü (Ton, Musik, Vibration, Tutorial). Keine Grafik-Auswahl mehr (Krigu 2026-12-10: eine Grafik, so scharf wie möglich, nichts Grelles).
 - Pausenmenü: Weiter, Einstellungen, Zum Hauptmenü (in der Bauphase wird gespeichert; während einer Welle mit Rückfrage durch zweites Antippen, die Welle geht verloren).
 
 ## Offene Wünsche von Krigu (noch NICHT umsetzen, Krigu entscheidet)
@@ -101,9 +102,10 @@ python3 -m http.server 8000
 - Weitere Länder (Wald, Eis, Feuer) mit je 10 Leveln, eventuell mit eigenen Gegnern und Türmen; danach Länderauswahl im Hauptmenü. Später.
 - Bestwerte und Statistiken: eventuell später.
 - Die Knöpfe für Fähigkeit und Welle gefallen Krigu optisch nicht. Später überarbeiten.
-- Grafik: Krigu ist unsicher, ob Grafikstufen nötig sind; «Hoch» wirkt durch Leuchten (Bloom) und Miniatur-Unschärfe (Tilt-Shift) dunstiger als «Niedrig». 2026-12-10: Auf «Hoch» sind ihm die Wegpunkte und das Portal zu hell, «Niedrig» gefällt ihm besser. Was geändert wird, ist noch offen (gefragt).
-- Rückmeldung 2026-12-10 zu den Leveln: Runden zu schnell und oft zu einfach, ein Level ist vorbei, bevor man Türme ausbauen kann. Der Weg soll nicht gerade nach unten gehen, sondern sich durch die Karte schlängeln. Umsetzung noch offen (gefragt: mehr Wellen und/oder stärkere Gegner; feste kurvige Karten pro Level oder jedes Mal zufällig).
-- Landkarten-Bild: Krigu macht es mit Gemini, weil die gezeichnete Karte nicht zum Spiel passt.
+- Grafik (2026-12-10 umgesetzt): nur noch eine Grafik in voller Schärfe, ohne Bloom und Tilt-Shift. Wegpunkte, Portal und Leuchteffekte sind gedämpft (Wegpunkte und Portal normal statt additiv gemischt, Partikel mit `uGain`).
+- Rückmeldung 2026-12-10 zu den Leveln: Runden zu schnell und zu einfach, Weg zu gerade. Umgesetzt: 12–25 Wellen, mehr und zähere Gegner, feste kurvige Wege pro Level, mehr Plateaus. Krigu testet. Offen: ob die Schwierigkeitsstufen sich stärker unterscheiden sollen (gefragt).
+- Tutorial: Krigu will es erst ganz am Schluss anpassen, bis dahin so lassen.
+- Landkarten-Bild: Krigu macht es mit Gemini, im gleichen Stil wie sein Startbild (`startbild.jpg`, Hauptmenü und Ladebildschirm). Wie er es Gemini beschreibt, klären wir später (Prompt anbieten).
 - Graben unter Sandniveau ist ausdrücklich nicht gewünscht.
 - Weitere Änderungen an den Spielregeln folgen.
 

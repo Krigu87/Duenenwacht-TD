@@ -1,6 +1,6 @@
 // Dünenwacht Service Worker: macht die App nach dem ersten Start offline spielbar.
 // Erzeugt von tools/make_sw.py, nicht von Hand bearbeiten.
-const CACHE = 'duenenwacht-f10a8bb89b41';
+const CACHE = 'duenenwacht-968a8d36567b';
 const FILES = ['./',
   './game.js',
   './icon-180.png',
@@ -19,18 +19,6 @@ const FILES = ['./',
   './lib/three.module.min.js',
   './lib/jsm/controls/OrbitControls.js',
   './lib/jsm/loaders/GLTFLoader.js',
-  './lib/jsm/postprocessing/EffectComposer.js',
-  './lib/jsm/postprocessing/MaskPass.js',
-  './lib/jsm/postprocessing/OutputPass.js',
-  './lib/jsm/postprocessing/Pass.js',
-  './lib/jsm/postprocessing/RenderPass.js',
-  './lib/jsm/postprocessing/ShaderPass.js',
-  './lib/jsm/postprocessing/UnrealBloomPass.js',
-  './lib/jsm/shaders/CopyShader.js',
-  './lib/jsm/shaders/HorizontalTiltShiftShader.js',
-  './lib/jsm/shaders/LuminosityHighPassShader.js',
-  './lib/jsm/shaders/OutputShader.js',
-  './lib/jsm/shaders/VerticalTiltShiftShader.js',
   './lib/jsm/utils/BufferGeometryUtils.js',
   './models/detail-crystal-large.glb',
   './models/detail-crystal.glb',

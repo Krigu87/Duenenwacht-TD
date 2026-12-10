@@ -3,13 +3,6 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { HorizontalTiltShiftShader } from 'three/addons/shaders/HorizontalTiltShiftShader.js';
-import { VerticalTiltShiftShader } from 'three/addons/shaders/VerticalTiltShiftShader.js';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -32,6 +25,7 @@ const DIRS = [[0, 1], [1, 0], [-1, 0], [0, -1]];
 const ix = (i) => i % W, iz = (i) => (i / W) | 0;
 const wx = (i) => ix(i) - (W - 1) / 2, wz = (i) => iz(i) - (H - 1) / 2;
 const SVG_CR = '<svg class="i" viewBox="0 0 24 24"><path d="M12 2 4 9l8 13 8-13z"/></svg>';
+const SVG_TF = '<svg class="i" viewBox="0 0 24 24"><path d="M2 20 9 8l4 6 3-4 6 10z"/></svg>'; // Terraform-Ladung
 const GEAR_SVG = (() => {
   const T = 8, R = 10.8, r = 8, s = Math.PI / T, pts = [];
   for (let k = 0; k < T; k++) { const a = k * 2 * s; for (const [ang, rad] of [[a - s * 0.55, r], [a - s * 0.32, R], [a + s * 0.32, R], [a + s * 0.55, r]]) pts.push(`${(12 + Math.cos(ang) * rad).toFixed(2)} ${(12 + Math.sin(ang) * rad).toFixed(2)}`); }
@@ -62,7 +56,7 @@ const ENEMIES = {
   raser: { name: 'Raser', model: 'enemy-ufo-b', scale: 0.42, hp: 30, speed: 2.2, reward: 3, dmg: 1, tex: 'gelb' },
   koloss: { name: 'Koloss', model: 'enemy-ufo-c', scale: 0.84, hp: 340, speed: 0.48, reward: 16, dmg: 3, armor: 12, tex: 'stahl' },
   schatten: { name: 'Schatten', model: 'enemy-ufo-a', scale: 0.52, hp: 80, speed: 1.0, reward: 8, dmg: 1, stealth: true, tex: 'violett' },
-  endboss: { name: 'Schlachtschiff', model: 'enemy-ufo-a-weapon', scale: 1.45, hp: 3200, speed: 0.3, reward: 250, dmg: 99, armor: 8, boss: true, final: true, spawns: { t: 'raser', c: 3, every: 7 }, tex: 'boss' },
+  endboss: { name: 'Schlachtschiff', model: 'enemy-ufo-a-weapon', scale: 1.45, hp: 2600, speed: 0.3, reward: 250, dmg: 99, armor: 8, boss: true, final: true, spawns: { t: 'raser', c: 3, every: 7 }, tex: 'boss' },
 };
 const CMDRS = {
   vega: { name: 'Kommandantin Vega', em: 'V', col: '#ffc552', ab: 'Orbitalschlag', cd: 40, desc: 'Fähigkeit: Orbitalschlag auf ein Feld deiner Wahl, großer Flächenschaden.', passive: 'Passiv: Speerwerfer +20 % Schaden.' },
@@ -96,26 +90,26 @@ const CARDS = [
 // Jedes Level hat eine feste Karte (S Portal, B Festung, r Felsen, c Kristallader, 1/2 Plateau-Stufe, . Sand),
 // eine feste Zahl Wellen und erlaubte Gegner. off macht die Gegner zäher (Welle n zählt wie Welle n + off).
 const LEVELS = [
-  { name: 'Erster Kontakt', waves: 8, off: 0, cr: 250, pool: ['spaeher', 'schwarm'], seed: 101, text: 'Die ersten Späher erkunden die Wüste. Bau deine ersten Türme.',
-    map: ['....S....', '.........', '..r......', '.........', '......r..', '.c.......', '.........', '...r.....', '.......c.', '.........', '..1......', '.r....r..', '.........', '.........', '....B....'] },
-  { name: 'Felsengasse', waves: 9, off: 0, cr: 260, pool: ['spaeher', 'schwarm', 'panzer'], intro: 'panzer', seed: 202, text: 'Neu: <b>Panzer</b>. Sie halten viel aus und kosten 2 Leben.',
-    map: ['....S....', '.........', '.rr...rr.', '.........', '....r....', 'c........', '..r...r..', '.........', '....r...c', '.r.....r.', '....1....', '..r...r..', '.........', '.........', '....B....'] },
-  { name: 'Hochebene', waves: 9, off: 1, cr: 280, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger'], intro: 'jaeger', seed: 303, text: 'Neu: <b>Jäger</b>. Sie fliegen direkt zur Festung. Kanonen treffen sie nicht.',
-    map: ['..S......', '.........', '...11....', '.........', '.r.....r.', '.....1...', 'c....1...', '.........', '..r...r..', '.......c.', '.11......', '.........', '....r....', '.........', '......B..'] },
-  { name: 'Sandsturm', waves: 10, off: 2, cr: 300, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser'], intro: 'raser', seed: 404, text: 'Neu: <b>Raser</b>, sehr schnell. Neuer Turm: <b>Frostturm</b>, er bremst alle Ufos in seiner Nähe.',
-    map: ['.......S.', '.........', 'rrrr.....', '.........', '.c...rrrr', '.........', '.rrr.....', '.........', '.....rrr.', 'c........', '..1......', '....r..r.', '.........', '.........', '..B......'] },
-  { name: 'Das Mutterschiff', waves: 10, off: 2, cr: 320, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser'], boss: 'mutter', seed: 505, text: 'In der letzten Welle kommt ein <b>Mutterschiff</b>. Es hält enorm viel aus und kostet 6 Leben.',
-    map: ['....S....', '.........', '.1.....1.', '.........', '...r.r...', '.c.....c.', '.........', 'r...1...r', '.........', '...r.r...', '.........', '.1.....1.', '.........', '.........', '....B....'] },
-  { name: 'Stahlfeld', waves: 11, off: 3, cr: 340, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss'], intro: 'koloss', seed: 606, text: 'Neu: <b>Koloss</b> mit dicker Panzerung. Neuer Turm: <b>Säurewerfer</b>, er ätzt die Panzerung weg.',
-    map: ['.S.......', '.........', '...r.....', '.r...r...', '.....r.c.', '..1......', '.........', 'r..r...r.', '....1....', '.c.......', '.....r...', '..r....r.', '.........', '.........', '.......B.'] },
-  { name: 'Zwei Täler', waves: 12, off: 4, cr: 360, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss', 'mutter'], seed: 707, text: 'Alle bisherigen Gegner, mehr und zäher. Alle 5 Wellen ein Mutterschiff.',
-    map: ['....S....', '.........', '.r..r..r.', '.r.....r.', '.r..c..r.', '.........', '...111...', '.........', '.r.....r.', '.r..r..r.', '.c.....c.', '.........', '..r...r..', '.........', '....B....'] },
-  { name: 'Schattenschlucht', waves: 13, off: 3, cr: 420, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss', 'schatten', 'mutter'], intro: 'schatten', seed: 808, text: 'Neu: <b>Schatten</b>, getarnt. Türme sehen sie nur in der Nähe eines Radarturms. Neuer Turm: <b>Radarturm</b>.',
-    map: ['......S..', '.........', '..rr.....', '.......r.', '.c.r.....', '.....1...', 'r........', '...r...r.', '.....c...', '.1.......', '....r....', '.r....r..', '.........', '.........', '...B.....'] },
-  { name: 'Glutkessel', waves: 14, off: 3, cr: 450, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss', 'schatten', 'mutter'], seed: 909, text: 'Die letzte Prüfung vor dem Endgegner.',
-    map: ['..S......', '.........', '....rr...', '.r.......', '...1...c.', '.....r...', '.c.r.....', '.......r.', '..r..1...', '.........', '.r...r...', '....c..r.', '..1......', '.........', '.....B...'] },
-  { name: 'Letzte Bastion', waves: 15, off: 5, cr: 480, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss', 'schatten', 'mutter'], boss: 'endboss', seed: 1010, text: 'Das <b>Schlachtschiff</b> greift an. Erreicht es die Festung, ist alles verloren. Unterwegs setzt es Raser ab.',
-    map: ['....S....', '.........', '.r.r.r.r.', '.........', '.c..1..c.', '.........', 'r.r...r.r', '.........', '...1.1...', '.........', '.r.....r.', '.c.....c.', '..r...r..', '.........', '....B....'] },
+  { name: 'Erster Kontakt', waves: 12, d: [1, 9], cr: 250, pool: ['spaeher', 'schwarm'], seed: 101, text: 'Die ersten Späher erkunden die Wüste. Bau deine ersten Türme.',
+    map: ['....S....', '.........', '.........', '.1.......', 'rrr1rr...', '......1..', '.........', '.c.......', '...rr1rrr', '..1......', '.........', '.......c.', '.........', '.........', '....B....'] },
+  { name: 'Felsengasse', waves: 13, d: [1.5, 10], cr: 260, pool: ['spaeher', 'schwarm', 'panzer'], intro: 'panzer', seed: 202, text: 'Neu: <b>Panzer</b>. Sie halten viel aus und kosten 2 Leben.',
+    map: ['..S......', '.........', 'rrrrr1...', '.........', '.........', '...1rrrrr', '.c.......', '.........', 'rrrr1r...', '.........', '......c..', '..1rrrrrr', '.........', '.........', '....B....'] },
+  { name: 'Hochebene', waves: 15, d: [2, 11], cr: 280, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger'], intro: 'jaeger', seed: 303, text: 'Neu: <b>Jäger</b>. Sie fliegen direkt zur Festung. Kanonen treffen sie nicht.',
+    map: ['......S..', '.........', '.........', '..12211rr', '.........', '.........', '.c...1...', 'rr1122...', '......1..', '.........', '..2......', '...1221rr', '.........', '.......c.', '....B....'] },
+  { name: 'Sandsturm', waves: 16, d: [2, 12], cr: 300, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser'], intro: 'raser', seed: 404, text: 'Neu: <b>Raser</b>, sehr schnell. Neuer Turm: <b>Frostturm</b>, er bremst alle Ufos in seiner Nähe.',
+    map: ['.S.......', '.........', 'rrrr1rr..', '.........', '......c..', '..1rrrrrr', '.........', '.c.......', 'rrr1rr1..', '.........', '.........', '..rr1rrrr', '.........', '......c..', '..B......'] },
+  { name: 'Das Mutterschiff', waves: 18, d: [2, 13], cr: 320, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser'], boss: 'mutter', seed: 505, text: 'In der letzten Welle kommt ein <b>Mutterschiff</b>. Es hält enorm viel aus und kostet 6 Leben.',
+    map: ['.S.r.....', '...r.....', '...1..r..', '...r..1..', '...r..r..', '.c.2..r..', '...r..2.c', '...r..r..', '...1..r..', '...r..1..', '...r..r..', '......r..', '..c...r..', '......r..', '......rB.'] },
+  { name: 'Stahlfeld', waves: 19, d: [2.5, 14], cr: 340, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss'], intro: 'koloss', seed: 606, text: 'Neu: <b>Koloss</b> mit dicker Panzerung. Neuer Turm: <b>Säurewerfer</b>, er ätzt die Panzerung weg.',
+    map: ['.......S.', '.........', '..1rrrrrr', '.........', '.c.......', 'rrr.rr1rr', '....1....', '.........', 'rr1rrr.rr', '.........', '......2..', '..rrrr1rr', '.......c.', '.........', '..B......'] },
+  { name: 'Zwei Täler', waves: 21, d: [2.5, 15], cr: 360, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss', 'mutter'], seed: 707, text: 'Zwei Täler führen zur Festung, die Ufos nehmen den kürzeren Weg. Versperrst du ein Tal, kommen alle durch das andere. Alle 5 Wellen ein Mutterschiff.',
+    map: ['....S....', '.........', '....r....', '.c..r.rrr', '.1r2r....', '....r....', '....r1rr.', 'rr2.r....', '....r..c.', '....r.rr2', '.1r2r....', '....r..1.', 'r2r.r1rr.', '.........', '....B....'] },
+  { name: 'Schattenschlucht', waves: 22, d: [2.5, 16], cr: 420, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss', 'schatten', 'mutter'], intro: 'schatten', seed: 808, text: 'Neu: <b>Schatten</b>, getarnt. Türme sehen sie nur in der Nähe eines Radarturms. Neuer Turm: <b>Radarturm</b>.',
+    map: ['......S..', '.........', '2r2.22r22', '.........', '.1.......', '22r2r2.22', '.c.......', '.........', '22.2r2r22', '.........', '...1...c.', '2r222.2r2', '.........', '.........', '...B.....'] },
+  { name: 'Glutkessel', waves: 24, d: [3, 17], cr: 450, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss', 'schatten', 'mutter'], seed: 909, text: 'Die letzte Prüfung vor dem Endgegner.',
+    map: ['...S.....', '.........', 'r12.r....', '..r2.1r..', '.........', '..2r1....', 'c..r.2r2.', '..1....r2', '.........', 'r2..1rr..', '..2r..2..', '.........', '.1....r..', '...c.....', '....B....'] },
+  { name: 'Letzte Bastion', waves: 25, d: [3, 18], cr: 480, pool: ['spaeher', 'schwarm', 'panzer', 'jaeger', 'raser', 'koloss', 'schatten', 'mutter'], boss: 'endboss', seed: 1010, text: 'Das <b>Schlachtschiff</b> greift an. Erreicht es die Festung, ist alles verloren. Unterwegs setzt es Raser ab.',
+    map: ['....S....', '.........', 'rrr1r1rr.', '.........', '.c....1..', '.rrr2rrrr', '.........', '.......c.', 'rrrr1rr2.', '.........', '..1......', '.rr2rrrrr', '.........', '.c.....1.', '....B....'] },
 ];
 // Sterne: Leicht 1, Normal 2, Schwer 3. Für manche Level braucht man genug Sterne (mit allem auf Normal reicht es immer).
 const STARS = { leicht: 1, normal: 2, schwer: 3 };
@@ -126,26 +120,33 @@ const lvOpen = (n) => n === 1 || (prog()[n - 2] > 0 && starSum() >= (GATE[n] || 
 const lvReach = (n) => n === 1 || prog()[n - 2] > 0; // Vorgänger geschafft (dann fehlen höchstens Sterne)
 function setStars(n, st) { const p = store.get('prog', {}); const a = prog(); const old = a[n - 1]; a[n - 1] = Math.max(old, st); p.wueste = a; store.set('prog', p); return a[n - 1] > old; }
 
-// Wellen eines Levels: wenige feste Regeln, damit man sie leicht anpassen kann
+// Wellen eines Levels: wenige feste Regeln, damit man sie leicht anpassen kann.
+// Die Stärke e steigt im Level gleichmässig von d[0] (erste Welle) bis d[1] (letzte Welle).
+// Stellschrauben für die Balance aller Level: Die Gegner werden mit jeder Welle um den Faktor g zäher (Start h0), cnt = Anzahl
+const BAL = { h0: 1.8, g: 1.13, cnt: 1.3, boss: 0.3 }; // boss: Bosse wachsen langsamer mit (Exponent)
+const lvHp = (L, n) => BAL.h0 * BAL.g ** (n - 1);
+const lvTough = () => (G.level ? lvHp(LV(), G.wave) : 1); // Fähigkeiten wachsen mit den Gegnern mit
+const lvE = (L, n) => L.d[0] + (L.d[1] - L.d[0]) * (n - 1) / Math.max(1, L.waves - 1);
 function levelWave(L, n) {
-  const e = n + L.off, has = (t) => L.pool.includes(t), last = n === L.waves, g = [];
+  const e = lvE(L, n), has = (t) => L.pool.includes(t), last = n === L.waves, g = [], R = (v) => Math.max(1, Math.round(v * BAL.cnt));
   if (L.intro && n === 2) { // Vorstellung des neuen Gegners
-    const c = { panzer: 3, jaeger: 4, raser: 8, koloss: 2, schatten: 4 }[L.intro];
-    return [{ t: 'spaeher', c: 5 + Math.round(e * 0.4), gap: 0.8 }, { t: L.intro, c, gap: L.intro === 'raser' ? 0.45 : 1.6, at: 3 }];
+    const c = { panzer: 3, jaeger: 4, raser: 8, koloss: 1, schatten: 4 }[L.intro];
+    return [{ t: 'spaeher', c: R(8 + e * 0.6), gap: 0.8 }, { t: L.intro, c, gap: L.intro === 'raser' ? 0.45 : 1.6, at: 4 }];
   }
-  g.push({ t: 'spaeher', c: Math.round(6 + e * 0.55), gap: Math.max(0.38, 0.95 - e * 0.025) });
-  if (has('schwarm') && n % 2 === 0) g.push({ t: 'schwarm', c: 6 + Math.round(e * 0.8), gap: 0.35, at: 3 });
-  if (has('panzer') && n >= 3) g.push({ t: 'panzer', c: Math.max(1, Math.floor((e - 1) / 2.5)), gap: Math.max(1, 2.2 - e * 0.05), at: 4 });
-  if (has('jaeger') && n >= 3 && n % 3 !== 1) g.push({ t: 'jaeger', c: 2 + Math.floor(e / 3), gap: 1, at: 6 });
-  if (has('raser') && n >= 3 && n % 2 === 1) g.push({ t: 'raser', c: 4 + Math.round(e * 0.5), gap: 0.42, at: 5 });
-  if (has('koloss') && n >= 3 && n % 2 === 0) g.push({ t: 'koloss', c: Math.max(1, Math.floor(e / 6)), gap: 3, at: 7 });
-  if (has('schatten') && n >= 3 && n % 3 !== 0) g.push({ t: 'schatten', c: 2 + Math.floor(e / 3), gap: 1.1, at: 4 });
-  if (has('mutter') && n % 5 === 0 && !(last && L.boss)) g.push({ t: 'mutter', c: 1, gap: 6, at: 9 });
+  g.push({ t: 'spaeher', c: R(6 + e), gap: Math.max(0.4, 1 - e * 0.03) });
+  if (n >= 4 && n % 2 === 1) g.push({ t: 'spaeher', c: R(4 + e * 0.5), gap: 0.5, at: 14 }); // Nachschub
+  if (has('schwarm') && n % 2 === 0) g.push({ t: 'schwarm', c: R(2 + e * 1.4), gap: 0.32, at: 4 });
+  if (has('panzer') && n >= 3) g.push({ t: 'panzer', c: Math.max(1, R((e - 1) / 2)), gap: Math.max(1, 2.2 - e * 0.05), at: 5 });
+  if (has('jaeger') && n >= 3 && n % 3 !== 1) g.push({ t: 'jaeger', c: 2 + R(e / 2.5), gap: 0.9, at: 6 });
+  if (has('raser') && n >= 3 && n % 2 === 1) g.push({ t: 'raser', c: R(5 + e * 0.6), gap: 0.4, at: 5 });
+  if (has('koloss') && n >= 4 && n % 2 === 0) g.push({ t: 'koloss', c: Math.max(1, Math.floor(e / 5)), gap: 3, at: 7 });
+  if (has('schatten') && n >= 3 && n % 3 !== 0) g.push({ t: 'schatten', c: 2 + R(e / 2.5), gap: 1.1, at: 4 });
+  if (has('mutter') && n % 5 === 0 && !(last && L.boss)) g.push({ t: 'mutter', c: 1 + Math.floor(e / 17), gap: 6, at: 9 });
   if (last && L.boss) g.push({ t: L.boss, c: 1, gap: 1, at: 10 });
   return g;
 }
 const LV = () => (G.level ? LEVELS[G.level - 1] : null);
-const effWave = (n = G.wave) => n + (G.level ? LV().off : 0);
+const effWave = (n = G.wave) => (G.level ? lvE(LV(), n) : n);
 
 function makeWave(n) {
   if (G.tut && n === 1) return [{ t: 'spaeher', c: 4, gap: 1.6 }]; // kurze Übungswelle
@@ -194,31 +195,17 @@ Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, n
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.025;
 scene.add(hemi, sun, sun.target);
 
-const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
-const composer = new EffectComposer(renderer, rt);
-const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.55, 0.45, 0.92);
-const tiltH = new ShaderPass(HorizontalTiltShiftShader), tiltV = new ShaderPass(VerticalTiltShiftShader);
-tiltH.uniforms.r.value = 0.55; tiltV.uniforms.r.value = 0.55;
-composer.addPass(new RenderPass(scene, camera));
-composer.addPass(bloom); composer.addPass(tiltH); composer.addPass(tiltV);
-composer.addPass(new OutputPass());
-
-const QUAL = {
-  hoch: { dpr: 2, shadow: 2048, post: true, tilt: true },
-  mittel: { dpr: 1.5, shadow: 1024, post: true, tilt: false },
-  niedrig: { dpr: 1, shadow: 1024, post: false, tilt: false },
-};
-const coarse = matchMedia('(pointer:coarse)').matches;
-let quality = store.get('q', coarse ? 'mittel' : 'hoch');
-if (!QUAL[quality]) quality = 'mittel';
+// Eine Grafik für alle: volle Schärfe, ohne Leuchtschleier (Bloom) und Miniatur-Unschärfe (Wunsch von Krigu).
+// Nur wenn ein Handy deutlich ruckelt, geht die Auflösung still eine Stufe herunter (gfx 1 und 2).
+const GFX = [{ dpr: 2, shadow: 2048 }, { dpr: 1.5, shadow: 2048 }, { dpr: 1.2, shadow: 1024 }];
+let gfx = Math.min(GFX.length - 1, Math.max(0, store.get('gfx', 0) | 0));
 function applyQuality() {
-  const q = QUAL[quality];
+  const q = GFX[gfx];
   renderer.setPixelRatio(Math.min(q.dpr, window.devicePixelRatio || 1));
   if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-  tiltH.enabled = tiltV.enabled = q.tilt;
   resize();
 }
-function render() { if (QUAL[quality].post) composer.render(); else renderer.render(scene, camera); }
+function render() { renderer.render(scene, camera); }
 
 // ---------------------------------------------------------------- Partikel & Effekte
 const SPRITE = (() => {
@@ -238,9 +225,9 @@ class PSystem {
     const A = (arr, n) => new THREE.BufferAttribute(arr, n).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('position', A(this.pos, 3)); geo.setAttribute('color', A(this.col, 3)); geo.setAttribute('size', A(this.sz, 1)); geo.setAttribute('alpha', A(this.al, 1));
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: SPRITE }, uScale: { value: 600 } },
+      uniforms: { map: { value: SPRITE }, uScale: { value: 600 }, uGain: { value: additive ? 0.75 : 1 } },
       vertexShader: 'attribute float size;attribute float alpha;attribute vec3 color;varying vec3 vC;varying float vA;uniform float uScale;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;gl_PointSize=size*uScale/max(.1,-mv.z);vC=color;vA=alpha;}',
-      fragmentShader: 'uniform sampler2D map;varying vec3 vC;varying float vA;void main(){vec4 t=texture2D(map,gl_PointCoord);gl_FragColor=vec4(vC*t.rgb,t.a*vA);if(gl_FragColor.a<.005)discard;}',
+      fragmentShader: 'uniform sampler2D map;uniform float uGain;varying vec3 vC;varying float vA;void main(){vec4 t=texture2D(map,gl_PointCoord);vec3 c=vC*uGain;c=c/(1.+c*.35);gl_FragColor=vec4(c*t.rgb,t.a*vA);if(gl_FragColor.a<.005)discard;}',
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     this.points = new THREE.Points(geo, this.mat); this.points.frustumCulled = false; this.points.renderOrder = additive ? 3 : 2;
@@ -314,8 +301,8 @@ function updateRings(dt) {
   }
 }
 const TEMP = [];
-const boltMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 1.2, 2.3), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
-const boltCore = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.8, 2.3), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+const boltMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 0.8, 1.5), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+const boltCore = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 1.1, 1.4), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
 function bolt(a, b) {
   const pts = []; const n = 7; const d = _v.subVectors(b, a); const len = d.length();
   const side = _v2.set(-d.z, 0, d.x).normalize();
@@ -331,12 +318,12 @@ function bolt(a, b) {
   }
 }
 const tracerGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5);
-const tracerMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.8, 1.2), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+const tracerMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.15, 0.5), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
 function tracer(a, b) {
   const m = new THREE.Mesh(tracerGeo, tracerMat); m.position.copy(a); m.lookAt(b); m.scale.set(0.03, 0.03, a.distanceTo(b)); scene.add(m);
   TEMP.push({ m, life: 0.05 });
 }
-const beamMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.6, 1.4), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+const beamMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.25, 0.7), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide });
 function updateTemp(dt) {
   for (let k = TEMP.length - 1; k >= 0; k--) {
     const o = TEMP[k]; o.life -= dt;
@@ -389,6 +376,7 @@ function toast(t, dur = 1.8) { const el = $('#toast'); el.textContent = t; el.cl
 const SND = { ctx: null, out: null, noise: null, on: store.get('snd', true), vol: store.get('sndVol', 1), last: {} };
 // Einstellungen: Musik (Lieder folgen noch), Vibration nur auf Geräten, die es können (Android; iPhone-Web-Apps nicht)
 const SET = { musOn: store.get('musOn', true), musVol: store.get('musVol', 0.7), vib: store.get('vib', true) };
+const coarse = matchMedia('(pointer:coarse)').matches;
 const canVib = coarse && typeof navigator.vibrate === 'function';
 function vib(p) { if (canVib && SET.vib) try { navigator.vibrate(p); } catch { /* egal */ } }
 function initAudio() {
@@ -718,7 +706,7 @@ function rebuildPicks() {
 
 // Spawn-Portal und Festung
 let portal, fortress, flag;
-const portalMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 0.5, 1.4), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
+const portalMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.72, 0.32, 0.95), transparent: true, opacity: 0.4, depthWrite: false });
 function buildLandmarks() {
   if (!portal) {
     portal = mesh('enemy-ufo-beam', portalMat); portal.castShadow = false; portal.scale.set(0.75, 1.7, 0.75); scene.add(portal);
@@ -883,7 +871,7 @@ function spawnEnemy(type, from = null) {
     arm.add(abg, afg, out, ico); bar.add(arm);
   }
   const e = {
-    type, d, hp: d.hp * mul * DIFF[G.diff].hp * (G.endless ? 1.1 : 1), maxHp: d.hp * mul, armor: d.armor || 0, air: !!d.air, grp, m, mat, bar, fg, bw, arm, afg,
+    type, d, hp: d.hp * mul * DIFF[G.diff].hp * (G.endless ? 1.1 : 1) * (G.level ? lvHp(LV(), G.wave) ** (d.boss ? BAL.boss : 1) : 1), maxHp: d.hp * mul, armor: d.armor || 0, air: !!d.air, grp, m, mat, bar, fg, bw, arm, afg,
     pos: new THREE.Vector3(wx(SPAWN), d.air ? 2.1 : GY + 0.32, wz(SPAWN)), vel: new THREE.Vector3(), i: SPAWN, to: -1, dir: [0, 1],
     alive: true, flash: 0, slowT: 0, slowF: 1, spawnT: 0.45, phase: rnd(0, 6), prog: 999, stealth: !!d.stealth, revealT: 0, corr: 0,
   };
@@ -1014,7 +1002,7 @@ function orbital(i) {
       if (t < 0.85) { o.m.scale.set(0.05 + t * 0.1, 1, 0.05 + t * 0.1); o.m.material.opacity = 0.35; }
       else {
         if (!o.hit) {
-          o.hit = true; const dmg = 260 * (1 + 0.28 * Math.max(0, effWave() - 1));
+          o.hit = true; const dmg = 260 * (1 + 0.28 * Math.max(0, effWave() - 1)) * lvTough();
           for (const e of G.enemies) { if (!e.alive) continue; const dd = Math.hypot(e.pos.x - p.x, e.pos.z - p.z); if (dd < 1.9) hurt(e, dmg * (1 - 0.4 * dd / 1.9), null); }
           boom(p.clone().setY(0.4), 2.4, true); ring(p, 0.3, 3.2, 0.6, '#ffd27a'); dust(p, 30, 2);
         }
@@ -1037,7 +1025,7 @@ function useAbility() {
   if (G.cmd === 'nox') {
     G.frost = 6; toast('Frostwelle!'); sfx('frost');
     ring(new THREE.Vector3(0, 0, 0), 0.5, 11, 1.1, '#8fd8ff'); ring(new THREE.Vector3(0, 0, 0), 0.2, 8, 0.9, '#c8f0ff');
-    const dmg = 30 * Math.sqrt(hpMul(Math.max(1, effWave())));
+    const dmg = 30 * Math.sqrt(hpMul(Math.max(1, effWave()))) * lvTough();
     for (const e of G.enemies) if (e.alive) { hurt(e, dmg, null); sparks(e.pos, 8, 1.6, 2.6, 3.4, 1.4, 0.14, 0.6); }
   }
   G.abilityCd = CMDRS[G.cmd].cd * G.mods.cd;
@@ -1057,7 +1045,7 @@ function startWave() {
 }
 function waveDone() {
   G.state = 'build'; musMood('build');
-  const bonus = 15 + effWave() * 3; addCr(bonus); floatText(new THREE.Vector3(wx(BASE), 1.6, wz(BASE)), `+${bonus} Wellenbonus`, 'gold');
+  const bonus = Math.round(15 + effWave() * 3); addCr(bonus); floatText(new THREE.Vector3(wx(BASE), 1.6, wz(BASE)), `+${bonus} Wellenbonus`, 'gold');
   for (const t of G.towers) if (t.type === 'sammler') { const y = sammlerYield(t); addCr(y, false); floatText(t.g.position.clone().setY(1.4), '+' + y); sparks(t.g.position.clone().setY(1.2), 14, 2.6, 1.4, 3.6, 2, 0.16, 0.6); }
   if (G.mods.interest > 0) { const z = Math.min(60, Math.floor(G.crystals * G.mods.interest)); if (z > 0) { addCr(z, false); toast(`Zinsen: +${z} Kristalle`); } }
   G.charges += 2; sfx('coin');
@@ -1178,19 +1166,21 @@ function openSheet(i) {
   const c = cells[i], lv = cellLv(i);
   if (c.tower) {
     const t = c.tower, d = TOWERS[t.type];
-    let html = `<div class="ds"><p class="dd">${d.desc}${lv > 0 ? ` · Plateau Stufe ${lv}: +${plateauBonus(lv)} % Reichweite` : ''}</p>`;
+    let html = `<div class="ds"><p class="dd">${d.desc}</p>`;
     if (d.eco) html += statRow(statItems('sammler', { yield: sammlerYield(t) }));
     else {
       const s = tStats(t), blocked = showRange(i, s.range, s.air, !d.reveal);
       html += statRow(statItems(t.type, s)); if (blocked) html += `<p class="hint warn">${blockedText(d)}</p>`;
     }
     const uc = t.level < 3 ? upCost(t) : 0, rc = raiseCost(i);
-    const rb = lv < MAXLV ? `<button class="pl${G.crystals < rc ? ' poor' : ''}" data-act="raise"${G.charges <= 0 ? ' disabled' : ''}>${ICON_UP}${lv ? 'Erhöhen' : 'Plateau'} ${crTag(rc)}</button>` : '';
-    html += `<div class="bt">${rb}${t.level < 3 ? `<button class="up${G.crystals < uc ? ' poor' : ''}" data-act="upgrade">Ausbauen ${crTag(uc)}</button>` : '<button class="up" disabled>Höchste Stufe</button>'}<button class="sl" data-act="sell">Verkaufen ${crTag(sellValue(t))}</button></div>`;
+    // Plateau unter dem Turm: eigene kleine Zeile mit Erhöhen (10/20/30) und Absenken (gleiche Regeln wie ohne Turm)
+    let pr = `<div class="plr"><span>${lv ? `Plateau ${lvMarks(lv, MAXLV)} +${plateauBonus(lv)} % Reichweite` : 'Ohne Plateau'}</span>`;
+    if (lv < MAXLV) pr += `<button class="${G.crystals < rc ? 'poor' : ''}" data-act="raise" aria-label="Plateau erhöhen"${G.charges <= 0 ? ' disabled' : ''}>${ICON_UP}${crTag(rc)}</button>`;
+    if (lv > 0) pr += `<button data-act="lower" aria-label="Plateau absenken"${!c.paid && G.charges <= 0 ? ' disabled' : ''}>${ICON_DN}${c.paid > 0 ? crTag('+' + G.mods.plateauCost) : `<span class="tf">${SVG_TF}−1</span>`}</button>`;
+    html += pr + '</div>';
+    html += `<div class="bt">${t.level < 3 ? `<button class="up${G.crystals < uc ? ' poor' : ''}" data-act="upgrade">Ausbauen ${crTag(uc)}</button>` : '<button class="up" disabled>Höchste Stufe</button>'}<button class="sl" data-act="sell">Verkaufen ${crTag(sellValue(t))}</button></div>`;
     const notes = [];
     if (t.fresh > 0) notes.push(t.fresh >= t.invested ? 'Bis zum Wellenstart gibt es alles zurück.' : 'Neue Ausbauten gibt es bis zum Wellenstart ganz zurück.');
-    if (lv > 0 && lv < MAXLV) notes.push(`Mit Turm kostet Erhöhen mehr: ${rc} Kristalle.`);
-    if (lv > 0) notes.push('Absenken geht nur ohne Turm.');
     if (notes.length) html += `<p class="hint">${notes.join(' ')}</p>`;
     setSheet(`${d.name}${lvMarks(t.level, 3)}`, d.eco ? '' : `${t.kills || 0} Abschüsse`, html + '</div>');
     return;
@@ -1298,7 +1288,7 @@ sheet.addEventListener('click', (ev) => {
     setLevel(i, lv + 1); c.paid++; G.charges--; addCr(-cost);
     dust(new THREE.Vector3(wx(i), HL[lv], wz(i)), 22, 1.2); sfx('raise'); vib(20); shake(0.05); terrainChanged(); openSheet(i);
   } else if (a === 'lower') {
-    const lv = cellLv(i); if (c.tower || lv <= 0) return;
+    const lv = cellLv(i); if (lv <= 0) return; // geht auch mit Turm, gleiche Regeln
     if (c.paid > 0) { c.paid--; G.charges++; addCr(cost, false); }
     else { if (G.charges <= 0) { deny('Keine Terraform-Ladung mehr'); return; } G.charges--; }
     setLevel(i, lv - 1);
@@ -1411,12 +1401,6 @@ const modal = $('#modal');
 function openModal(html, cls = '') { modal.className = 'open' + (cls ? ' ' + cls : ''); modal.innerHTML = `<div class="panel">${html}</div>`; modal.scrollTop = 0; }
 function openScreen(cls, html) { modal.className = 'open scr ' + cls; modal.innerHTML = html; modal.scrollTop = 0; }
 function closeModal() { modal.className = ''; modal.innerHTML = ''; }
-const qualSeg = () => `<div class="seg" id="qseg">${Object.keys(QUAL).map((q) => `<button data-q="${q}" class="${q === quality ? 'on' : ''}">${q[0].toUpperCase() + q.slice(1)}</button>`).join('')}</div>`;
-function bindQual() {
-  modal.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => {
-    quality = b.dataset.q; store.set('q', quality); applyQuality(); modal.querySelectorAll('[data-q]').forEach((x) => x.classList.toggle('on', x === b));
-  }));
-}
 const SVG_STAR = '<svg class="i" viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6L2.5 9.4l6.6-.8z"/></svg>';
 const starsHtml = (n, of = 3) => `<span class="stars">${Array.from({ length: of }, (_, k) => SVG_STAR.replace('class="i"', `class="i${k < n ? ' f' : ''}"`)).join('')}</span>`;
 const SVG_LOCK = '<svg class="i" viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3h1.5A1.5 1.5 0 0 1 20 11.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 20.5v-9A1.5 1.5 0 0 1 5.5 10zm2.5 0h5V7a2.5 2.5 0 0 0-5 0z"/></svg>';
@@ -1427,7 +1411,7 @@ const saveLabel = (sv) => (sv.level ? `Level ${sv.level} · ${LEVELS[sv.level - 
 function mainMenu() {
   clearWorld(); tutHide();
   G.state = 'menu'; G.paused = false; musMood('menu');
-  const sv = store.get('save', null);
+  const sv = getSave();
   openScreen('main', `<div class="mm"><button class="ib gear" id="gear" aria-label="Einstellungen">${GEAR_SVG}</button>
   <h1>Dünenwacht</h1>
   <div class="mmb">
@@ -1490,7 +1474,7 @@ function mapScreen(open = 0) {
 
 // Fenster vor dem Start: Schwierigkeit (= Sterne) und Kommandant wählen. n = 0 ist das freie Spiel.
 function levelDialog(n) {
-  const L = n ? LEVELS[n - 1] : null, st = n ? prog()[n - 1] : 0, sv = store.get('save', null), best = store.get('best', 0);
+  const L = n ? LEVELS[n - 1] : null, st = n ? prog()[n - 1] : 0, sv = getSave(), best = store.get('best', 0);
   let cmd = store.get('cmd', 'vega'); if (!CMDRS[cmd]) cmd = 'vega';
   let diff = store.get('diff', 'normal'); if (!DIFF[diff]) diff = 'normal';
   const nt = n ? COMBAT.filter((k) => TOWERS[k].unlock === n) : [];
@@ -1529,12 +1513,14 @@ function startGame(n, cmd, diff) {
 function saveGame() {
   if (G.tut || G.state !== 'build' || !G.cmd) return;
   store.set('save', {
-    v: 1, level: G.level, seed: G.seed, cmd: G.cmd, diff: G.diff, wave: G.wave, crystals: G.crystals, lives: G.lives, maxLives: G.maxLives, charges: G.charges,
+    v: 2, level: G.level, seed: G.seed, cmd: G.cmd, diff: G.diff, wave: G.wave, crystals: G.crystals, lives: G.lives, maxLives: G.maxLives, charges: G.charges,
     kills: G.kills, endless: G.endless, mods: G.mods, used: [...G.usedCards], cardsDue: !!G.cardsDue,
     cells: cells.map((c) => c.type + c.lv + c.paid).join(','), towers: G.towers.map((t) => [t.type, t.level, t.i, t.kills || 0, t.invested, t.fresh || 0]),
   });
 }
 const clearSave = () => store.set('save', null);
+// Spielstände von alten Karten (vor den kurvigen Wegen, v1) passen nicht mehr zum Level und werden verworfen
+const getSave = () => { const sv = store.get('save', null); return sv && (sv.v >= 2 || !sv.level) ? sv : null; };
 function loadGame(sv) {
   try {
     newGame(sv.cmd, sv.diff, false, sv.level, sv.seed);
@@ -1569,11 +1555,8 @@ function settingsMenu(from) {
   ${MUSIC.menu.length ? '' : '<p class="small shint">Noch keine Lieder eingebaut.</p>'}
   <div class="srow"><b>Geräusche</b>${tg('sSnd', SND.on)}<input type="range" min="0" max="100" step="5" value="${pct(SND.vol)}" id="sSndV" aria-label="Lautstärke Geräusche"></div>
   ${canVib ? `<div class="srow"><b>Vibration</b>${tg('sVib', SET.vib)}</div>` : ''}
-  <div class="srow"><b>Grafik</b>${qualSeg()}</div>
-  <p class="small shint">Hoch: mit Leuchten und Miniatur-Unschärfe. Niedrig: schärfer, schont den Akku. Ruckelt es, stellt das Spiel selbst herunter.</p>
   ${from === 'start' ? '<div class="srow"><b>Tutorial</b><button class="ghost" id="sTut">Nochmal spielen</button></div>' : ''}
   </div><div class="row"><button class="big" id="sBack" data-back>Zurück</button></div>`, from === 'start' ? 'scr mainbg' : '');
-  bindQual();
   const flip = (id, get, set) => $(id).addEventListener('click', (ev) => { const v = !get(); set(v); const b = ev.currentTarget; b.classList.toggle('on', v); b.textContent = v ? 'An' : 'Aus'; b.setAttribute('aria-pressed', v); sfx('ui'); });
   flip('#sMus', () => SET.musOn, (v) => { SET.musOn = v; store.set('musOn', v); musSync(); });
   flip('#sSnd', () => SND.on, (v) => { SND.on = v; store.set('snd', v); });
@@ -1813,9 +1796,8 @@ function fitCamera() {
 }
 function resize() {
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false);
-  composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h);
   camera.aspect = w / h; camera.updateProjectionMatrix();
-  const pr = renderer.getPixelRatio(); tiltH.uniforms.h.value = 1.4 / (w * pr); tiltV.uniforms.v.value = 1.4 / (h * pr);
+  const pr = renderer.getPixelRatio();
   for (const ps of PS) ps.mat.uniforms.uScale.value = h * pr / (2 * Math.tan(camera.fov * Math.PI / 360));
 }
 let resizeT = 0;
@@ -1839,13 +1821,13 @@ function makeThumbs() {
 }
 
 // ---------------------------------------------------------------- Hauptschleife
-const pathDots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.07, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 2.2, 3.6), transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }), 60);
+const pathDots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.06, 12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.42, 0.7, 1), transparent: true, opacity: 0.75, depthWrite: false }), 160);
 pathDots.frustumCulled = false; pathDots.renderOrder = 3; scene.add(pathDots);
 function updatePathDots(time) {
   const L = G.roadList; let n = 0;
   if ((G.state === 'build' || G.state === 'cards') && L && L.length > 1) {
     const total = L.length - 1, sp = 0.55, off = (time * 1.6) % sp;
-    for (let s = off; s < total && n < 60; s += sp) {
+    for (let s = off; s < total && n < 160; s += sp) {
       const k = Math.floor(s), f = s - k, a = L[k], b = L[k + 1];
       _p.set(wx(a) + (wx(b) - wx(a)) * f, GY + 0.02, wz(a) + (wz(b) - wz(a)) * f);
       const fade = Math.min(1, s / 1.2, (total - s) / 1.2); _s.setScalar(Math.max(0.01, fade)); _m4.compose(_p, _q.identity(), _s); pathDots.setMatrixAt(n++, _m4);
@@ -1903,7 +1885,7 @@ function frame(now) {
     if (t.orb) { t.orb.scale.setScalar(1 + Math.sin(time * 5 + t.i) * 0.15); t.orb.position.y = TPL[TOWERS[t.type].weapon].h * TOWERS[t.type].ws + 0.12 + Math.sin(time * 2 + t.i) * 0.03; }
   }
   if (portal) {
-    portal.material.opacity = 0.4 + Math.sin(time * 3) * 0.15; portal.rotation.y += dt * 0.6;
+    portal.material.opacity = 0.42 + Math.sin(time * 3) * 0.08; portal.rotation.y += dt * 0.6;
     if (Math.random() < dt * 14) { const a = rnd(0, 6.28); GLOW.emit(wx(SPAWN) + Math.cos(a) * 0.32, GY + 0.05, wz(SPAWN) + Math.sin(a) * 0.32, -Math.sin(a) * 0.4, rnd(0.6, 1.6), Math.cos(a) * 0.4, 2.6, 0.5, 1.6, 0.12, 0.02, 0.9); }
     const fm = fortress.userData.mat; fortress.userData.hit = Math.max(0, (fortress.userData.hit || 0) - dt); fm.emissiveIntensity = fortress.userData.hit * 1.4;
     const pa = flag.geometry.attributes.position, b = flag.userData.base;
@@ -1932,7 +1914,7 @@ function frame(now) {
   fpsN++; fpsT += dt;
   if (fpsT > 2.5) {
     const fps = fpsN / fpsT; fpsN = 0; fpsT = 0;
-    if (running && fps < 28 && quality !== 'niedrig' && !location.search.includes('noauto')) { lowStreak++; if (lowStreak >= 2) { quality = quality === 'hoch' ? 'mittel' : 'niedrig'; store.set('q', quality); applyQuality(); toast('Grafik reduziert für flüssigeres Spiel'); lowStreak = 0; } } else lowStreak = 0;
+    if (running && fps < 28 && gfx < GFX.length - 1 && !location.search.includes('noauto')) { lowStreak++; if (lowStreak >= 2) { gfx++; store.set('gfx', gfx); applyQuality(); lowStreak = 0; } } else lowStreak = 0;
   }
 }
 
@@ -1955,4 +1937,4 @@ function frame(now) {
     console.error(err); $('#loading').classList.add('err'); $('#ldTxt').textContent = 'Laden fehlgeschlagen: ' + (err && err.message ? err.message : err);
   }
 })();
-window.__dw = { update, waveDone, showCards, G, startWave, spawnEnemy, openSheet, cells: () => cells, TOWERS, useAbility, orbital, canBlock, camera, controls, scene, render, startPlace, movePlace, confirmPlace, cancelPlace, losClear, tStats, sellValue, findTarget, terrainChanged, tap, pick, TUT, tutStart, tutGo, settingsMenu, cxz, MUSIC, MUS, musSync, SND, handleBack, LEVELS, levelWave, makeWave, startGame, mainMenu, mapScreen, levelDialog, saveGame, loadGame, victory, gameOver, prog, setStars, ENEMIES, hurt, effWave };
+window.__dw = { BAL, update, waveDone, showCards, G, startWave, spawnEnemy, openSheet, cells: () => cells, TOWERS, useAbility, orbital, canBlock, camera, controls, scene, render, startPlace, movePlace, confirmPlace, cancelPlace, losClear, tStats, sellValue, findTarget, terrainChanged, tap, pick, TUT, tutStart, tutGo, settingsMenu, cxz, MUSIC, MUS, musSync, SND, handleBack, LEVELS, levelWave, makeWave, startGame, mainMenu, mapScreen, levelDialog, saveGame, loadGame, victory, gameOver, prog, setStars, ENEMIES, hurt, effWave };
